@@ -46,7 +46,8 @@ export default function QrPostersPage() {
 
       const enriched = await Promise.all(
         list.map(async (cp) => {
-          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${tokens[cp.qr_code] ?? ""}`;
+          const token = tokens[cp.qr_code] ?? "";
+          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${token}`;
           const qrDataUrl = await QRCode.toDataURL(targetUrl, {
             width: 260,
             margin: 1,
@@ -124,7 +125,7 @@ export default function QrPostersPage() {
                 </p>
 
                 <Link
-                  href={`/c/${plant?.slug}/${item.qr_code}`}
+                  href={item.targetUrl}
                   className="no-print mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Abrir formulario <ExternalLink className="h-3.5 w-3.5" />
