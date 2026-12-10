@@ -45,6 +45,9 @@ export default function QrPostersPage() {
         tokens?: Record<string, string>;
         error?: string;
       };
+      if (tokenRes.ok && !tokenBody.tokens) {
+        setTokenError("No se pudieron firmar los QR: el servidor no devolvió tokens.");
+      }
       if (!tokenRes.ok) {
         setTokenError(
           `No se pudieron firmar los QR (${tokenRes.status}): ${tokenBody.error ?? "error del servidor"}`
@@ -56,7 +59,9 @@ export default function QrPostersPage() {
       const enriched = await Promise.all(
         list.map(async (cp) => {
           const token = tokens[cp.qr_code] ?? "";
-          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${token}`;
+          // Sin token firmado no se genera QR: un cartel sin ?t= sería rechazado en planta.
+          if (!token) return { ...cp, qrDataUrl: "", targetUrl: "" };
+          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${encodeURIComponent(token)}`;
           const qrDataUrl = await QRCode.toDataURL(targetUrl, {
             width: 260,
             margin: 1,
@@ -125,12 +130,18 @@ export default function QrPostersPage() {
                     : "Reporte de Desvío / Acción Correctiva (CAPA)"}
                 </p>
 
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.qrDataUrl}
-                  alt={`QR ${item.name}`}
-                  className="my-4 h-52 w-52 rounded-xl border border-slate-100 p-2"
-                />
+                {item.qrDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.qrDataUrl}
+                    alt={`QR ${item.name}`}
+                    className="my-4 h-52 w-52 rounded-xl border border-slate-100 p-2"
+                  />
+                ) : (
+                  <div className="my-4 flex h-52 w-52 items-center justify-center rounded-xl border-2 border-dashed border-red-200 p-4 text-xs text-red-600">
+                    QR sin firmar: no imprimir. Recargá la página o revisá el aviso de arriba.
+                  </div>
+                )}
 
                 <p className="text-xs font-semibold text-slate-800">
                   Escaneá con la cámara del celular para registrar
@@ -139,12 +150,14 @@ export default function QrPostersPage() {
                   /c/{plant?.slug}/{item.qr_code}
                 </p>
 
-                <Link
-                  href={item.targetUrl}
-                  className="no-print mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Abrir formulario <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
+                {item.targetUrl && (
+                  <Link
+                    href={item.targetUrl}
+                    className="no-print mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Abrir formulario <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                )}
               </div>
             ))}
           </div>
