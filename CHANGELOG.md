@@ -15,3 +15,13 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Nuevas variables de servidor: `SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`. Pendiente: lectura sigue pública hasta tener login de DT; UI de enmiendas.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
 
+
+## 2026-12-10 (carga por foto)
+- **[Claude]** Primera función de IA: foto de planilla en papel → registros (temperaturas, POES y desvíos/CAPA).
+  - Nueva pantalla `/c/[plantSlug]/[qrCode]/foto` (acceso desde la carga QR): PIN, foto, revisión fila por fila (confianza, avisos de la IA, fuera de rango en rojo con acción correctiva obligatoria) y confirmación con PIN.
+  - `POST /api/planillas/extraer`: valida QR + PIN, límite 30 fotos/planta/hora, guarda la imagen en Storage privado (`planillas`) con su SHA-256 y transcribe con Claude (`claude-opus-5-5`, salida JSON con esquema, fallback automático ante rechazos). No escribe registros.
+  - `POST /api/planillas/confirmar`: revalida todo en el servidor antes de escribir, toma la importación de forma atómica (sin doble confirmación) y guarda con `origin = 'foto'`, fecha/firma del papel y referencia a la foto. Mismas alertas/CAPAs que la carga manual.
+  - La lógica de carga (QR + PIN, rango, CAPA automática) pasó a `src/lib/registros.ts` y la comparten `/api/registros` y la carga por foto.
+  - Tablero y paquete de auditoría usan la fecha de la planilla para cargas por foto (marcadas "FOTO") y muestran la firma del papel.
+  - Migración `supabase/migrations/20261211_carga_foto.sql`: tabla `photo_imports` (sin acceso anónimo, no se borra, foto y extracción inmutables, estados controlados), bucket privado, columnas de origen con checks. Probada contra Postgres 16 local.
+  - Nueva variable de servidor: `ANTHROPIC_API_KEY`. Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

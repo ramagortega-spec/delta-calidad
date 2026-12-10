@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
-import { formatDateAR, formatDateTimeAR } from "@/lib/format";
+import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
 import type { Capa, Checkpoint, Plant, PoesLog, TemperatureLog } from "@/lib/types";
 
 export default function AuditReportPage() {
@@ -42,13 +42,15 @@ export default function AuditReportPage() {
           .from("temperature_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
-          .gte("recorded_at", sinceIso)
+          // Período según el momento del control: fecha de la planilla si se cargó por foto.
+          .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
         supabase
           .from("poes_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
-          .gte("recorded_at", sinceIso)
+          // Período según el momento del control: fecha de la planilla si se cargó por foto.
+          .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
         supabase
           .from("capas")
@@ -59,8 +61,10 @@ export default function AuditReportPage() {
       ]);
 
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
-      setTempLogs((tempRes.data ?? []) as TemperatureLog[]);
-      setPoesLogs((poesRes.data ?? []) as PoesLog[]);
+      const porMomento = (a: TemperatureLog | PoesLog, b: TemperatureLog | PoesLog) =>
+        Date.parse(momentoControl(b)) - Date.parse(momentoControl(a));
+      setTempLogs(((tempRes.data ?? []) as TemperatureLog[]).sort(porMomento));
+      setPoesLogs(((poesRes.data ?? []) as PoesLog[]).sort(porMomento));
       setCapas((capaRes.data ?? []) as Capa[]);
       setLoading(false);
     };
@@ -174,7 +178,8 @@ export default function AuditReportPage() {
                   <tbody className="divide-y divide-slate-200">
                     {tempLogs.map((t) => (
                       <tr key={t.id}>
-                        <td className="whitespace-nowrap p-2">{formatDateTimeAR(t.recorded_at)}</td>
+                        <td className="whitespace-nowrap p-2">{formatDateTimeAR(momentoControl(t))}
+{t.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(t.recorded_at)}`}>FOTO</span>)}</td>
                         <td className="p-2 font-medium">{cpMap.get(t.checkpoint_id) ?? "—"}</td>
                         <td className="whitespace-nowrap p-2">
                           {t.min_allowed}–{t.max_allowed} °C
@@ -189,7 +194,7 @@ export default function AuditReportPage() {
                             <span className="font-semibold text-emerald-700">OK</span>
                           )}
                         </td>
-                        <td className="p-2">{t.operator_name}</td>
+                        <td className="p-2">{t.operator_name}{t.paper_operator_name ? ` (planilla: ${t.paper_operator_name})` : ""}</td>
                         <td className="p-2">{t.corrective_action || t.notes || "—"}</td>
                       </tr>
                     ))}
@@ -226,7 +231,8 @@ export default function AuditReportPage() {
                       return (
                         <tr key={p.id}>
                           <td className="whitespace-nowrap p-2">
-                            {formatDateTimeAR(p.recorded_at)}
+                            {formatDateTimeAR(momentoControl(p))}
+{p.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(p.recorded_at)}`}>FOTO</span>)}
                           </td>
                           <td className="p-2 font-medium">{cpMap.get(p.checkpoint_id) ?? "—"}</td>
                           <td className="p-2">{p.shift}</td>
@@ -242,7 +248,7 @@ export default function AuditReportPage() {
                               {okCount}/{p.items_checked.length} OK
                             </span>
                           </td>
-                          <td className="p-2">{p.operator_name}</td>
+                          <td className="p-2">{p.operator_name}{p.paper_operator_name ? ` (planilla: ${p.paper_operator_name})` : ""}</td>
                         </tr>
                       );
                     })}

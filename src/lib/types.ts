@@ -1,5 +1,6 @@
 export type ControlType = "temperature" | "poes" | "capa";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
+export type RecordOrigin = "qr" | "foto";
 export type CapaStatus = "abierta" | "en_curso" | "cerrada";
 
 export interface Plant {
@@ -38,6 +39,9 @@ export interface TemperatureLog {
   notes: string | null;
   corrective_action: string | null;
   recorded_at: string;
+  origin?: RecordOrigin;
+  paper_recorded_at?: string | null;
+  paper_operator_name?: string | null;
 }
 
 export interface PoesCheckItem {
@@ -56,6 +60,9 @@ export interface PoesLog {
   operator_name: string;
   notes: string | null;
   recorded_at: string;
+  origin?: RecordOrigin;
+  paper_recorded_at?: string | null;
+  paper_operator_name?: string | null;
 }
 
 export interface Capa {
@@ -74,4 +81,5 @@ export interface Capa {
   due_date: string | null;
   closed_at: string | null;
   created_at: string;
+  origin?: RecordOrigin;
 }
