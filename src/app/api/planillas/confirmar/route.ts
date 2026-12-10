@@ -2,6 +2,7 @@
 // transcribió la IA y las confirma con su PIN. Recién acá se crean los registros, con
 // origin = 'foto', referencia a la foto guardada y las mismas reglas y alertas que la carga manual.
 import { NextResponse } from "next/server";
+import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   autenticar,
@@ -35,6 +36,7 @@ interface Body {
 }
 
 export async function POST(req: Request) {
+  if (!cargaFotoHabilitada()) return NextResponse.json({ error: MENSAJE_FOTO_APAGADA }, { status: 403 });
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
 

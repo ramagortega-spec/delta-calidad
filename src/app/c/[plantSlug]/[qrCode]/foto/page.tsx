@@ -145,9 +145,11 @@ export default function CargaPorFotoPage() {
         `/api/qr-context?plant=${encodeURIComponent(params.plantSlug)}&qr=${encodeURIComponent(params.qrCode)}&t=${encodeURIComponent(qrToken)}`
       );
       const ctx = (await res.json().catch(() => null)) as
-        | { plant?: { name: string }; checkpoint?: Checkpoint; error?: string }
+        | { plant?: { name: string }; checkpoint?: Checkpoint; fotoHabilitada?: boolean; error?: string }
         | null;
       if (!res.ok || !ctx?.plant || !ctx.checkpoint) setError(ctx?.error ?? "No se pudo abrir este punto de control.");
+      else if (!ctx.fotoHabilitada)
+        setError("La carga por foto no está habilitada en esta planta. Volvé y cargá el registro desde el formulario del QR.");
       else {
         setPlant(ctx.plant);
         setCp(ctx.checkpoint);

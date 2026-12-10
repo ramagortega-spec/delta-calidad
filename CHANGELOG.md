@@ -34,3 +34,4 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Tablero y paquete de auditoría usan la fecha de la planilla para cargas por foto (marcadas "FOTO") y muestran la firma del papel.
   - Migración `supabase/migrations/20261211_carga_foto.sql`: tabla `photo_imports` (sin acceso anónimo, no se borra, foto y extracción inmutables, estados controlados), bucket privado, columnas de origen con checks. Probada contra Postgres 16 local.
   - Nueva variable de servidor: `ANTHROPIC_API_KEY`. Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+- **[Claude]** Carga por foto apagada por defecto (decisión de Ramiro: carga diaria solo por QR + PIN; la foto queda para contingencia). Se activa con `CARGA_FOTO_HABILITADA=true`; sin eso el botón no aparece y `/api/planillas/*` responde 403. `ANTHROPIC_API_KEY` deja de ser necesaria para desplegar.

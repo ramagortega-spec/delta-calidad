@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
+import { cargaFotoHabilitada } from "@/lib/flags";
 
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
@@ -26,5 +27,9 @@ export async function GET(req: Request) {
     .eq("active", true)
     .single();
   if (!cp) return NextResponse.json({ error: "Punto de control QR no encontrado." }, { status: 404 });
-  return NextResponse.json({ plant: { name: plant.name }, checkpoint: cp });
+  return NextResponse.json({
+    plant: { name: plant.name },
+    checkpoint: cp,
+    fotoHabilitada: cargaFotoHabilitada(),
+  });
 }

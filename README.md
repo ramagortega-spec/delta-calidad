@@ -39,9 +39,11 @@ Desde el QR de cada equipo/sector, "¿Tenés la planilla en papel?" abre `/c/[pl
 3. El operario compara con la foto, corrige, quita o agrega filas y confirma con su PIN (`POST /api/planillas/confirmar`).
 4. Se guardan con `origin = 'foto'`, la fecha/hora y firma escritas en el papel (`paper_recorded_at`, `paper_operator_name`) y referencia a la foto (`photo_import_id`). `recorded_at` sigue siendo la hora del servidor. Fuera de rango y desvíos POES abren CAPA igual que la carga manual.
 
-Para activarlo:
-1. Aplicar `supabase/migrations/20261211_carga_foto.sql` (después de la de seguridad).
-2. Configurar `ANTHROPIC_API_KEY` en `.env.local` y en Vercel (solo servidor).
+**Apagada por defecto** (decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia). Con la variable sin definir, el botón no aparece y las rutas `/api/planillas/*` responden 403.
+
+Para activarla:
+1. Aplicar `supabase/migrations/20261211_carga_foto.sql` (después de la de seguridad; se aplica igual aunque la función esté apagada, porque el login del DT depende de ella).
+2. Configurar `CARGA_FOTO_HABILITADA=true` y `ANTHROPIC_API_KEY` en `.env.local` y en Vercel (solo servidor).
 3. Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
 
 ## Login del DT y aislamiento por planta (desde 2026-12-11)
