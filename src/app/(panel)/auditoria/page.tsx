@@ -5,32 +5,29 @@ import { Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
-import type { Capa, Checkpoint, Plant, PoesLog, TemperatureLog } from "@/lib/types";
+import type { Capa, Checkpoint, PoesLog, TemperatureLog } from "@/lib/types";
+import { usePlant } from "@/components/PlantProvider";
+import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 
 export default function AuditReportPage() {
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const { plant, displayName } = usePlant();
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [tempLogs, setTempLogs] = useState<TemperatureLog[]>([]);
   const [poesLogs, setPoesLogs] = useState<PoesLog[]>([]);
   const [capas, setCapas] = useState<Capa[]>([]);
+  const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
+  const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [daysBack, setDaysBack] = useState<number>(7);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const { data: plantsData } = await supabase
-        .from("plants")
-        .select("*")
-        .order("created_at", { ascending: true })
-        .limit(1);
-
-      const currentPlant = plantsData?.[0] as Plant | undefined;
+      const currentPlant = plant;
       if (!currentPlant) {
         setLoading(false);
         return;
       }
-      setPlant(currentPlant);
 
       const since = new Date();
       since.setDate(since.getDate() - daysBack);
@@ -42,6 +39,7 @@ export default function AuditReportPage() {
           .from("temperature_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
+          .is("amends_id", null)
           // Período según el momento del control: fecha de la planilla si se cargó por foto.
           .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
@@ -49,6 +47,7 @@ export default function AuditReportPage() {
           .from("poes_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
+          .is("amends_id", null)
           // Período según el momento del control: fecha de la planilla si se cargó por foto.
           .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
@@ -61,25 +60,34 @@ export default function AuditReportPage() {
       ]);
 
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
+      const temps = (tempRes.data ?? []) as TemperatureLog[];
+      const poes = (poesRes.data ?? []) as PoesLog[];
+      const [tempA, poesA] = await Promise.all([
+        fetchAmendments<TemperatureLog>(supabase, "temperature_logs", temps.map((t) => t.id)),
+        fetchAmendments<PoesLog>(supabase, "poes_logs", poes.map((p) => p.id)),
+      ]);
       const porMomento = (a: TemperatureLog | PoesLog, b: TemperatureLog | PoesLog) =>
         Date.parse(momentoControl(b)) - Date.parse(momentoControl(a));
-      setTempLogs(((tempRes.data ?? []) as TemperatureLog[]).sort(porMomento));
-      setPoesLogs(((poesRes.data ?? []) as PoesLog[]).sort(porMomento));
+      setTempLogs([...temps].sort(porMomento));
+      setPoesLogs([...poes].sort(porMomento));
+      setTempAmend(latestAmendments(tempA));
+      setPoesAmend(latestAmendments(poesA));
       setCapas((capaRes.data ?? []) as Capa[]);
       setLoading(false);
     };
 
     load();
-  }, [daysBack]);
+  }, [daysBack, plant]);
 
   const cpMap = useMemo(() => new Map(checkpoints.map((c) => [c.id, c.name])), [checkpoints]);
-  const outOfRangeCount = tempLogs.filter((t) => t.is_out_of_range).length;
+  const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
+  const amendCount = tempAmend.size + poesAmend.size;
   const openCapasCount = capas.filter((c) => c.status !== "cerrada").length;
   const generatedAt = formatDateTimeAR(new Date().toISOString());
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar plantName={plant?.name} />
+      <Navbar />
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         {/* Barra de controles (no se imprime) */}
@@ -128,6 +136,7 @@ export default function AuditReportPage() {
                 <p>DT: {plant?.technical_director ?? "—"}</p>
                 <p>Período: últimos {daysBack} días</p>
                 <p>Emitido: {generatedAt}</p>
+                {displayName && <p>Emitido por: {displayName}</p>}
               </div>
             </div>
           </header>
@@ -157,6 +166,13 @@ export default function AuditReportPage() {
                   <p className="text-xl font-bold text-amber-700">{openCapasCount}</p>
                 </div>
               </section>
+              {amendCount > 0 && (
+                <p className="text-xs text-slate-600">
+                  {amendCount} registro(s) con enmienda: se muestra el valor vigente, el original,
+                  quién lo enmendó, cuándo y por qué. Los registros originales no se modifican ni se
+                  borran.
+                </p>
+              )}
 
               {/* 1. Temperaturas */}
               <section className="print-break-inside-avoid">
@@ -176,16 +192,26 @@ export default function AuditReportPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {tempLogs.map((t) => (
-                      <tr key={t.id}>
-                        <td className="whitespace-nowrap p-2">{formatDateTimeAR(momentoControl(t))}
-{t.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(t.recorded_at)}`}>FOTO</span>)}</td>
-                        <td className="p-2 font-medium">{cpMap.get(t.checkpoint_id) ?? "—"}</td>
+                    {tempLogs.map((orig) => {
+                      const amend = tempAmend.get(orig.id);
+                      const t = amend ?? orig;
+                      return (
+                      <tr key={orig.id}>
+                        <td className="whitespace-nowrap p-2">
+                          {formatDateTimeAR(momentoControl(orig))}
+                          {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                        </td>
+                        <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                         <td className="whitespace-nowrap p-2">
                           {t.min_allowed}–{t.max_allowed} °C
                         </td>
                         <td className="whitespace-nowrap p-2 font-semibold">
                           {t.recorded_temp} °C
+                          {amend && (
+                            <span className="block font-normal text-slate-500">
+                              (orig. {orig.recorded_temp} °C)
+                            </span>
+                          )}
                         </td>
                         <td className="p-2">
                           {t.is_out_of_range ? (
@@ -194,10 +220,22 @@ export default function AuditReportPage() {
                             <span className="font-semibold text-emerald-700">OK</span>
                           )}
                         </td>
-                        <td className="p-2">{t.operator_name}{t.paper_operator_name ? ` (planilla: ${t.paper_operator_name})` : ""}</td>
-                        <td className="p-2">{t.corrective_action || t.notes || "—"}</td>
+                        <td className="p-2">
+                          {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </td>
+                        <td className="p-2">
+                          {t.corrective_action || t.notes || orig.notes || "—"}
+                          {amend && (
+                            <span className="mt-0.5 block text-amber-800">
+                              ENMIENDA {formatDateTimeAR(amend.recorded_at)} ·{" "}
+                              {amend.operator_name.replace(/ \(enmienda\)$/, "")}: {amend.amendment_reason}
+                            </span>
+                          )}
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     {tempLogs.length === 0 && (
                       <tr>
                         <td colSpan={7} className="p-4 text-center text-slate-400">
@@ -226,15 +264,17 @@ export default function AuditReportPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {poesLogs.map((p) => {
+                    {poesLogs.map((orig) => {
+                      const amend = poesAmend.get(orig.id);
+                      const p = amend ?? orig;
                       const okCount = p.items_checked.filter((i) => i.ok).length;
                       return (
-                        <tr key={p.id}>
+                        <tr key={orig.id}>
                           <td className="whitespace-nowrap p-2">
-                            {formatDateTimeAR(momentoControl(p))}
-{p.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(p.recorded_at)}`}>FOTO</span>)}
+                            {formatDateTimeAR(momentoControl(orig))}
+                            {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
                           </td>
-                          <td className="p-2 font-medium">{cpMap.get(p.checkpoint_id) ?? "—"}</td>
+                          <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                           <td className="p-2">{p.shift}</td>
                           <td className="p-2">{p.sanitizer_used || "—"}</td>
                           <td className="p-2">
@@ -247,8 +287,19 @@ export default function AuditReportPage() {
                             >
                               {okCount}/{p.items_checked.length} OK
                             </span>
+                            {amend && (
+                              <span className="mt-0.5 block text-amber-800">
+                                ENMIENDA {formatDateTimeAR(amend.recorded_at)} ·{" "}
+                                {amend.operator_name.replace(/ \(enmienda\)$/, "")}: {amend.amendment_reason}{" "}
+                                (orig. {orig.items_checked.filter((i) => i.ok).length}/
+                                {orig.items_checked.length} OK)
+                              </span>
+                            )}
                           </td>
-                          <td className="p-2">{p.operator_name}{p.paper_operator_name ? ` (planilla: ${p.paper_operator_name})` : ""}</td>
+                          <td className="p-2">
+                          {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </td>
                         </tr>
                       );
                     })}

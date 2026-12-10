@@ -12,10 +12,11 @@ Toda la documentación de producto, modelo de negocio, alcance del MVP y guiones
 - **Hosting:** Vercel
 
 ## Rutas del MVP v0.1
-- `/` — Tablero del DT / Dueño con KPIs, semáforo diario por equipo/sector, historial y gestión de CAPAs.
+- `/login` — Ingreso del DT / dueño (email y contraseña, Supabase Auth).
+- `/` — Tablero del DT / Dueño con KPIs, semáforo diario por equipo/sector, historial, enmiendas y gestión de CAPAs. Requiere login; un DT con varias plantas elige la planta en la barra superior.
 - `/c/[plantSlug]/[qrCode]` — Vista mobile-first para operarios al escanear el QR (Temperaturas con alerta + CAPA automática, POES con checklist táctil, y reporte directo de CAPA).
-- `/qr` — Generador de carteles QR imprimibles por equipo/sector.
-- `/auditoria` — Paquete de Auditoría formal por rango de fechas, exportable a PDF en 1 clic.
+- `/qr` — Generador de carteles QR imprimibles por equipo/sector (requiere login).
+- `/auditoria` — Paquete de Auditoría formal por rango de fechas, exportable a PDF en 1 clic (requiere login; muestra enmiendas).
 
 ## Correr localmente
 ```powershell
@@ -24,8 +25,6 @@ npm run dev
 ```
 Abrir `http://localhost:3000`. Requiere `.env.local` con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (ver `.env.example`).
 
-## Nota de seguridad para pasar de Demo a Producción multi-cliente
-En este MVP v0.1, RLS está habilitado con políticas abiertas para demo y carga QR sin login. Antes de incorporar múltiples clientes pagos, agregar Supabase Auth + tabla `plant_members` (aislamiento por `auth.uid()`) y tokens firmados por QR.
 
 ## Seguridad de la carga (desde 2026-12-10)
 1. Aplicar `supabase/migrations/20261210_seguridad_carga.sql` en el SQL editor de Supabase.
@@ -44,3 +43,13 @@ Para activarlo:
 1. Aplicar `supabase/migrations/20261211_carga_foto.sql` (después de la de seguridad).
 2. Configurar `ANTHROPIC_API_KEY` en `.env.local` y en Vercel (solo servidor).
 3. Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
+
+## Login del DT y aislamiento por planta (desde 2026-12-11)
+1. Aplicar `supabase/migrations/20261211_login_dt.sql` (después de `20261210_seguridad_carga.sql` y `20261211_carga_foto.sql`). A partir de ahí la clave pública no lee ningún dato: el tablero, los carteles y el PDF solo muestran las plantas del usuario logueado (RLS con `plant_members`).
+2. En Supabase > Authentication > Sign In / Providers: dejar Email activo y **desactivar "Allow new users to sign up"** (los usuarios los crea el administrador).
+3. Crear el usuario del DT en Authentication > Users > Add user > Create new user (email + contraseña, marcar *Auto Confirm User*).
+4. Darle acceso a cada planta: `select public.add_plant_member('slug-de-planta', 'dt@ejemplo.com', 'dt', 'Lic. Ana Gómez');` Roles: `dt` y `dueno` (cambian CAPAs y cargan enmiendas) o `lectura` (solo miran y exportan). Para quitar: `select public.remove_plant_member('slug-de-planta', 'dt@ejemplo.com');`
+5. Desplegar. Los operarios siguen sin usuario: cargan con QR firmado + PIN.
+
+### Enmiendas
+Desde el tablero, en cada registro de temperatura o POES, "Enmendar" crea un registro nuevo que apunta al original, con motivo obligatorio y la firma del usuario. El original no se modifica. El tablero y el PDF muestran el valor vigente, el original, quién enmendó, cuándo y por qué.

@@ -6,7 +6,8 @@ import QRCode from "qrcode";
 import { ExternalLink, Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
-import type { Checkpoint, Plant } from "@/lib/types";
+import type { Checkpoint } from "@/lib/types";
+import { usePlant } from "@/components/PlantProvider";
 
 interface CheckpointWithQr extends Checkpoint {
   qrDataUrl: string;
@@ -14,25 +15,19 @@ interface CheckpointWithQr extends Checkpoint {
 }
 
 export default function QrPostersPage() {
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const { plant } = usePlant();
   const [items, setItems] = useState<CheckpointWithQr[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const { data: plantsData } = await supabase
-        .from("plants")
-        .select("*")
-        .order("created_at", { ascending: true })
-        .limit(1);
-
-      const currentPlant = plantsData?.[0] as Plant | undefined;
+      const currentPlant = plant;
       if (!currentPlant) {
+        setItems([]);
         setLoading(false);
         return;
       }
-      setPlant(currentPlant);
 
       const { data: cps } = await supabase
         .from("checkpoints")
@@ -66,11 +61,11 @@ export default function QrPostersPage() {
     };
 
     load();
-  }, []);
+  }, [plant]);
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar plantName={plant?.name} />
+      <Navbar />
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         <div className="no-print mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

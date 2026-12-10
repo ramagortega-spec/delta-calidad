@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  PencilLine,
   FileText,
   QrCode,
   RefreshCw,
@@ -15,18 +16,20 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
+import { usePlant } from "@/components/PlantProvider";
+import { AmendmentForm } from "@/components/AmendmentForm";
+import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 import { formatDateTimeAR, isToday, momentoControl } from "@/lib/format";
 import type {
   Capa,
   CapaStatus,
   Checkpoint,
-  Plant,
   PoesLog,
   TemperatureLog,
 } from "@/lib/types";
 
 export default function DashboardPage() {
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const { plant, canWrite, loading: plantLoading, error: plantError } = usePlant();
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [tempLogs, setTempLogs] = useState<TemperatureLog[]>([]);
   const [poesLogs, setPoesLogs] = useState<PoesLog[]>([]);
@@ -35,26 +38,21 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"temps" | "poes" | "capas">("temps");
   const [updatingCapaId, setUpdatingCapaId] = useState<string | null>(null);
+  const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
+  const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
+  const [amending, setAmending] = useState<string | null>(null);
+  const [qrTokens, setQrTokens] = useState<Record<string, string>>({});
 
   const loadData = useCallback(async () => {
+    if (!plant) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const { data: plantsData, error: plantsErr } = await supabase
-        .from("plants")
-        .select("*")
-        .order("created_at", { ascending: true })
-        .limit(1);
-
-      if (plantsErr) throw plantsErr;
-      const currentPlant = plantsData?.[0] as Plant | undefined;
-      if (!currentPlant) {
-        setError("No se encontró ninguna planta configurada en Supabase.");
-        setLoading(false);
-        return;
-      }
-      setPlant(currentPlant);
-
+      const currentPlant = plant;
+      // Solo registros originales; las enmiendas se traen aparte y se muestran junto al original.
       const [cpRes, tempRes, poesRes, capaRes] = await Promise.all([
         supabase
           .from("checkpoints")
@@ -66,12 +64,14 @@ export default function DashboardPage() {
           .from("temperature_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
+          .is("amends_id", null)
           .order("recorded_at", { ascending: false })
           .limit(30),
         supabase
           .from("poes_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
+          .is("amends_id", null)
           .order("recorded_at", { ascending: false })
           .limit(30),
         supabase
@@ -87,16 +87,30 @@ export default function DashboardPage() {
       if (poesRes.error) throw poesRes.error;
       if (capaRes.error) throw capaRes.error;
 
+      const temps = (tempRes.data ?? []) as TemperatureLog[];
+      const poes = (poesRes.data ?? []) as PoesLog[];
+      const [tempA, poesA] = await Promise.all([
+        fetchAmendments<TemperatureLog>(supabase, "temperature_logs", temps.map((t) => t.id)),
+        fetchAmendments<PoesLog>(supabase, "poes_logs", poes.map((p) => p.id)),
+      ]);
+
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
-      setTempLogs((tempRes.data ?? []) as TemperatureLog[]);
-      setPoesLogs((poesRes.data ?? []) as PoesLog[]);
+      setTempLogs(temps);
+      setPoesLogs(poes);
+      setTempAmend(latestAmendments(tempA));
+      setPoesAmend(latestAmendments(poesA));
       setCapas((capaRes.data ?? []) as Capa[]);
+
+      // Tokens firmados para el atajo "Cargar registro" (simula escanear el cartel).
+      const tokRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
+      const tok = (await tokRes.json().catch(() => ({}))) as { tokens?: Record<string, string> };
+      setQrTokens(tok.tokens ?? {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error cargando datos");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [plant]);
 
   useEffect(() => {
     loadData();
@@ -110,6 +124,10 @@ export default function DashboardPage() {
       body: JSON.stringify({ status: nextStatus }),
     });
     const updErr = !res.ok;
+    if (updErr) {
+      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(j.error ?? "No se pudo actualizar la CAPA");
+    }
 
     if (!updErr) {
       setCapas((prev) =>
@@ -128,14 +146,17 @@ export default function DashboardPage() {
   };
 
   const checkpointById = new Map(checkpoints.map((cp) => [cp.id, cp]));
+  // Valor vigente de cada registro: la última enmienda si existe, si no el original.
+  const effTemp = (t: TemperatureLog) => tempAmend.get(t.id) ?? t;
+  const effPoes = (p: PoesLog) => poesAmend.get(p.id) ?? p;
   const tempsToday = tempLogs.filter((t) => isToday(momentoControl(t)));
   const poesToday = poesLogs.filter((p) => isToday(momentoControl(p)));
-  const alertsCount = tempLogs.filter((t) => t.is_out_of_range).length;
+  const alertsCount = tempLogs.filter((t) => effTemp(t).is_out_of_range).length;
   const openCapas = capas.filter((c) => c.status !== "cerrada");
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar plantName={plant?.name} />
+      <Navbar />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {/* Encabezado de planta */}
@@ -150,7 +171,7 @@ export default function DashboardPage() {
               )}
             </div>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-              {plant?.name ?? "Cargando planta..."}
+              {plant?.name ?? (plantLoading ? "Cargando planta..." : "Sin planta")}
             </h1>
             {plant && (
               <p className="text-sm text-slate-600">
@@ -184,9 +205,9 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {error && (
+        {(error || plantError) && (
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {error}
+            {plantError ?? error}
           </div>
         )}
 
@@ -253,8 +274,10 @@ export default function DashboardPage() {
                   ? poesToday.filter((p) => p.checkpoint_id === cp.id).length
                   : openCapas.length;
 
-              const lastTemp = tempLogs.find((t) => t.checkpoint_id === cp.id);
-              const lastPoes = poesLogs.find((p) => p.checkpoint_id === cp.id);
+              const lastTempOrig = tempLogs.find((t) => t.checkpoint_id === cp.id);
+              const lastPoesOrig = poesLogs.find((p) => p.checkpoint_id === cp.id);
+              const lastTemp = lastTempOrig && effTemp(lastTempOrig);
+              const lastPoes = lastPoesOrig && effPoes(lastPoesOrig);
 
               let statusColor = "bg-emerald-500";
               let statusLabel = "Al día";
@@ -310,15 +333,15 @@ export default function DashboardPage() {
                       {cp.control_type === "temperature" && lastTemp && (
                         <>
                           Último: <strong>{lastTemp.recorded_temp} °C</strong> ·{" "}
-                          {formatDateTimeAR(momentoControl(lastTemp))}
-{lastTemp.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastTemp.recorded_at)}`}>FOTO</span>)}
+                          {formatDateTimeAR(momentoControl(lastTempOrig!))}
+                          {lastTempOrig!.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastTempOrig!.recorded_at)}`}>FOTO</span>)}
                         </>
                       )}
                       {cp.control_type === "poes" && lastPoes && (
                         <>
                           Último: <strong>{lastPoes.shift}</strong> ·{" "}
-                          {formatDateTimeAR(momentoControl(lastPoes))}
-{lastPoes.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastPoes.recorded_at)}`}>FOTO</span>)}
+                          {formatDateTimeAR(momentoControl(lastPoesOrig!))}
+                          {lastPoesOrig!.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastPoesOrig!.recorded_at)}`}>FOTO</span>)}
                         </>
                       )}
                       {cp.control_type === "capa" && (
@@ -328,7 +351,7 @@ export default function DashboardPage() {
 
                     {plant && (
                       <Link
-                        href={`/c/${plant.slug}/${cp.qr_code}`}
+                        href={`/c/${plant.slug}/${cp.qr_code}?t=${qrTokens[cp.qr_code] ?? ""}`}
                         className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                       >
                         Cargar registro →
@@ -379,41 +402,85 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {tempLogs.map((log) => (
-                      <tr key={log.id}>
-                        <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">
-                          {formatDateTimeAR(momentoControl(log))}
-{log.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(log.recorded_at)}`}>FOTO</span>)}
-                        </td>
-                        <td className="py-2.5 pr-4 font-medium text-slate-900">
-                          {checkpointById.get(log.checkpoint_id)?.name ?? "Equipo"}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
-                          {log.recorded_temp} °C
-                        </td>
-                        <td className="py-2.5 pr-4">
-                          {log.is_out_of_range ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-                              <AlertTriangle className="h-3 w-3" /> Fuera de rango
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" /> OK
-                            </span>
+                    {tempLogs.map((orig) => {
+                      const amend = tempAmend.get(orig.id);
+                      const log = amend ?? orig;
+                      return (
+                        <Fragment key={orig.id}>
+                          <tr>
+                            <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">
+                              {formatDateTimeAR(momentoControl(orig))}
+                              {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                            </td>
+                            <td className="py-2.5 pr-4 font-medium text-slate-900">
+                              {checkpointById.get(orig.checkpoint_id)?.name ?? "Equipo"}
+                            </td>
+                            <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
+                              {log.recorded_temp} °C
+                              {amend && (
+                                <span className="ml-1 text-xs font-normal text-slate-400 line-through">
+                                  {orig.recorded_temp} °C
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-4">
+                              {log.is_out_of_range ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                                  <AlertTriangle className="h-3 w-3" /> Fuera de rango
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                  <CheckCircle2 className="h-3 w-3" /> OK
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-4 text-slate-700">
+                              {orig.operator_name}
+                              {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                            </td>
+                            <td className="py-2.5 text-xs text-slate-600">
+                              {log.corrective_action ? (
+                                <span className="font-medium text-red-700">
+                                  AC: {log.corrective_action}
+                                </span>
+                              ) : (
+                                log.notes || orig.notes || "—"
+                              )}
+                              {amend && (
+                                <p className="mt-1 text-amber-800">
+                                  Enmendado por {amend.operator_name.replace(/ \(enmienda\)$/, "")} el{" "}
+                                  {formatDateTimeAR(amend.recorded_at)}: {amend.amendment_reason}
+                                </p>
+                              )}
+                              {canWrite && amending !== orig.id && (
+                                <button
+                                  onClick={() => setAmending(orig.id)}
+                                  className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+                                >
+                                  <PencilLine className="h-3 w-3" /> Enmendar
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                          {amending === orig.id && (
+                            <tr>
+                              <td colSpan={6} className="pb-3">
+                                <AmendmentForm
+                                  kind="temperature"
+                                  original={orig}
+                                  current={log}
+                                  onCancel={() => setAmending(null)}
+                                  onDone={(a) => {
+                                    setTempAmend((prev) => new Map(prev).set(orig.id, a));
+                                    setAmending(null);
+                                  }}
+                                />
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                        <td className="py-2.5 pr-4 text-slate-700">{log.operator_name}{log.paper_operator_name ? ` (planilla: ${log.paper_operator_name})` : ""}</td>
-                        <td className="py-2.5 text-xs text-slate-600">
-                          {log.corrective_action ? (
-                            <span className="font-medium text-red-700">
-                              AC: {log.corrective_action}
-                            </span>
-                          ) : (
-                            log.notes || "—"
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -421,20 +488,22 @@ export default function DashboardPage() {
 
             {activeTab === "poes" && (
               <div className="space-y-3">
-                {poesLogs.map((log) => {
+                {poesLogs.map((orig) => {
+                  const amend = poesAmend.get(orig.id);
+                  const log = amend ?? orig;
                   const passedCount = log.items_checked.filter((i) => i.ok).length;
                   return (
                     <div
-                      key={log.id}
+                      key={orig.id}
                       className="rounded-lg border border-slate-200 p-3.5 text-sm"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="font-semibold text-slate-900">
-                            {checkpointById.get(log.checkpoint_id)?.name ?? "Sector"}
+                            {checkpointById.get(orig.checkpoint_id)?.name ?? "Sector"}
                           </span>
                           <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                            {log.shift}
+                            {orig.shift}
                           </span>
                         </div>
                         <span
@@ -449,14 +518,46 @@ export default function DashboardPage() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5" /> {formatDateTimeAR(momentoControl(log))}
-{log.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(log.recorded_at)}`}>FOTO</span>)}
+                          <Clock className="h-3.5 w-3.5" /> {formatDateTimeAR(momentoControl(orig))}
+                          {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
                         </span>
-                        <span>Operario: {log.operator_name}{log.paper_operator_name ? ` (planilla: ${log.paper_operator_name})` : ""}</span>
+                        <span>
+                          Operario: {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </span>
                         {log.sanitizer_used && <span>Sanitizante: {log.sanitizer_used}</span>}
                       </div>
-                      {log.notes && (
-                        <p className="mt-2 text-xs text-slate-700">Notas: {log.notes}</p>
+                      {(log.notes || orig.notes) && (
+                        <p className="mt-2 text-xs text-slate-700">Notas: {log.notes || orig.notes}</p>
+                      )}
+                      {amend && (
+                        <p className="mt-2 text-xs text-amber-800">
+                          Enmendado por {amend.operator_name.replace(/ \(enmienda\)$/, "")} el{" "}
+                          {formatDateTimeAR(amend.recorded_at)}: {amend.amendment_reason} (original:{" "}
+                          {orig.items_checked.filter((i) => i.ok).length}/{orig.items_checked.length} OK)
+                        </p>
+                      )}
+                      {canWrite && amending !== orig.id && (
+                        <button
+                          onClick={() => setAmending(orig.id)}
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+                        >
+                          <PencilLine className="h-3 w-3" /> Enmendar
+                        </button>
+                      )}
+                      {amending === orig.id && (
+                        <div className="mt-3">
+                          <AmendmentForm
+                            kind="poes"
+                            original={orig}
+                            current={log}
+                            onCancel={() => setAmending(null)}
+                            onDone={(a) => {
+                              setPoesAmend((prev) => new Map(prev).set(orig.id, a));
+                              setAmending(null);
+                            }}
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -503,7 +604,7 @@ export default function DashboardPage() {
                         {(["abierta", "en_curso", "cerrada"] as CapaStatus[]).map((st) => (
                           <button
                             key={st}
-                            disabled={updatingCapaId === capa.id}
+                            disabled={!canWrite || updatingCapaId === capa.id}
                             onClick={() => handleCapaStatus(capa.id, st)}
                             className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                               capa.status === st
