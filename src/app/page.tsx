@@ -104,13 +104,12 @@ export default function DashboardPage() {
 
   const handleCapaStatus = async (capaId: string, nextStatus: CapaStatus) => {
     setUpdatingCapaId(capaId);
-    const { error: updErr } = await supabase
-      .from("capas")
-      .update({
-        status: nextStatus,
-        closed_at: nextStatus === "cerrada" ? new Date().toISOString() : null,
-      })
-      .eq("id", capaId);
+    const res = await fetch(`/api/capas/${capaId}/estado`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    const updErr = !res.ok;
 
     if (!updErr) {
       setCapas((prev) =>

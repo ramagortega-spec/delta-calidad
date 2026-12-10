@@ -26,3 +26,9 @@ Abrir `http://localhost:3000`. Requiere `.env.local` con `NEXT_PUBLIC_SUPABASE_U
 
 ## Nota de seguridad para pasar de Demo a Producción multi-cliente
 En este MVP v0.1, RLS está habilitado con políticas abiertas para demo y carga QR sin login. Antes de incorporar múltiples clientes pagos, agregar Supabase Auth + tabla `plant_members` (aislamiento por `auth.uid()`) y tokens firmados por QR.
+
+## Seguridad de la carga (desde 2026-12-10)
+1. Aplicar `supabase/migrations/20261210_seguridad_carga.sql` en el SQL editor de Supabase.
+2. Configurar en `.env.local` y en Vercel: `SUPABASE_SERVICE_ROLE_KEY` y `QR_SIGNING_SECRET` (32+ caracteres; `openssl rand -base64 48`).
+3. Dar de alta operarios: `select public.create_operator('slug-de-planta', 'Nombre Apellido', '4821');` (PIN de 4 a 6 dígitos, único por planta).
+4. Desplegar y reimprimir los carteles desde `/qr` (los QR viejos no tienen firma y se rechazan).

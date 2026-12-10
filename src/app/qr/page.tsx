@@ -42,11 +42,16 @@ export default function QrPostersPage() {
         .order("control_type", { ascending: true });
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
+      // Cada cartel lleva un token firmado en el servidor; sin él la carga se rechaza.
+      const tokenRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
+      const { tokens = {} } = (await tokenRes.json().catch(() => ({}))) as {
+        tokens?: Record<string, string>;
+      };
       const list = (cps ?? []) as Checkpoint[];
 
       const enriched = await Promise.all(
         list.map(async (cp) => {
-          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}`;
+          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${tokens[cp.qr_code] ?? ""}`;
           const qrDataUrl = await QRCode.toDataURL(targetUrl, {
             width: 260,
             margin: 1,

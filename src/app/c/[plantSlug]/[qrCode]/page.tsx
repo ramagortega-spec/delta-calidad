@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,6 +16,8 @@ import type { CapaSeverity, Checkpoint, Plant } from "@/lib/types";
 
 export default function OperatorQrPage() {
   const params = useParams<{ plantSlug: string; qrCode: string }>();
+  const searchParams = useSearchParams();
+  const qrToken = searchParams.get("t");
   const [plant, setPlant] = useState<Plant | null>(null);
   const [checkpoint, setCheckpoint] = useState<Checkpoint | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,7 +27,8 @@ export default function OperatorQrPage() {
 
   // Campos Temperatura
   const [tempValue, setTempValue] = useState("");
-  const [operatorName, setOperatorName] = useState("");
+  const [pin, setPin] = useState("");
+  const [savedBy, setSavedBy] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [correctiveAction, setCorrectiveAction] = useState("");
   const [autoCreateCapa, setAutoCreateCapa] = useState(true);
@@ -45,6 +48,11 @@ export default function OperatorQrPage() {
     const loadCheckpoint = async () => {
       setLoading(true);
       setError(null);
+      if (!qrToken) {
+        setError("Este QR está incompleto o es viejo. Pedí al encargado el cartel nuevo.");
+        setLoading(false);
+        return;
+      }
       const { data: plantData, error: pErr } = await supabase
         .from("plants")
         .select("*")
@@ -86,7 +94,7 @@ export default function OperatorQrPage() {
     };
 
     loadCheckpoint();
-  }, [params.plantSlug, params.qrCode]);
+  }, [params.plantSlug, params.qrCode, qrToken]);
 
   const parsedTemp = tempValue !== "" ? Number(tempValue.replace(",", ".")) : null;
   const isTempOutOfRange =
@@ -99,8 +107,12 @@ export default function OperatorQrPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plant || !checkpoint) return;
-    if (!operatorName.trim()) {
-      setError("Ingresá tu nombre o iniciales.");
+    if (!/^[0-9]{4,6}$/.test(pin)) {
+      setError("Ingresá tu PIN de 4 a 6 dígitos.");
+      return;
+    }
+    if (isTempOutOfRange && !correctiveAction.trim()) {
+      setError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
       return;
     }
 
@@ -108,106 +120,44 @@ export default function OperatorQrPage() {
     setError(null);
 
     try {
-      if (checkpoint.control_type === "temperature") {
-        if (parsedTemp === null || Number.isNaN(parsedTemp)) {
-          throw new Error("Ingresá una temperatura válida.");
-        }
-        if (isTempOutOfRange && !correctiveAction.trim()) {
-          throw new Error(
-            "La temperatura está fuera de rango: indicá la acción correctiva inmediata."
-          );
-        }
-
-        const { error: insErr } = await supabase.from("temperature_logs").insert({
-          plant_id: plant.id,
-          checkpoint_id: checkpoint.id,
-          recorded_temp: parsedTemp,
-          min_allowed: checkpoint.min_temp,
-          max_allowed: checkpoint.max_temp,
-          is_out_of_range: Boolean(isTempOutOfRange),
-          operator_name: operatorName.trim(),
-          notes: notes.trim() || null,
-          corrective_action: isTempOutOfRange ? correctiveAction.trim() : null,
-        });
-        if (insErr) throw insErr;
-
-        if (isTempOutOfRange && autoCreateCapa) {
-          await supabase.from("capas").insert({
-            plant_id: plant.id,
-            checkpoint_id: checkpoint.id,
-            source: "temperature_alert",
-            severity: "alta",
-            title: `Temperatura fuera de rango en ${checkpoint.name} (${parsedTemp} °C)`,
-            description: `Lectura registrada: ${parsedTemp} °C (rango permitido: ${checkpoint.min_temp} a ${checkpoint.max_temp} °C). ${notes.trim()}`,
-            corrective_action: correctiveAction.trim(),
-            responsible: plant.technical_director || "Encargado de Calidad",
-            status: "abierta",
-            reported_by: operatorName.trim(),
-          });
-        }
-      } else if (checkpoint.control_type === "poes") {
-        const itemsChecked = checkpoint.checklist_items.map((item, idx) => ({
-          item,
-          ok: Boolean(checkedMap[idx]),
-        }));
-        const allPassed = itemsChecked.every((i) => i.ok);
-
-        const { error: insErr } = await supabase.from("poes_logs").insert({
-          plant_id: plant.id,
-          checkpoint_id: checkpoint.id,
+      // Toda la validación real (firma del QR, PIN, rango) ocurre en el servidor.
+      const res = await fetch("/api/registros", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plantSlug: params.plantSlug,
+          qrCode: params.qrCode,
+          token: qrToken,
+          pin,
+          recordedTemp: parsedTemp,
           shift,
-          items_checked: itemsChecked,
-          all_passed: allPassed,
-          sanitizer_used: sanitizer.trim() || null,
-          operator_name: operatorName.trim(),
-          notes: notes.trim() || null,
-        });
-        if (insErr) throw insErr;
+          checked: checkpoint.checklist_items.map((_, idx) => Boolean(checkedMap[idx])),
+          sanitizer,
+          capaTitle,
+          capaDescription: capaDesc,
+          capaSeverity,
+          capaResponsible,
+          notes,
+          correctiveAction,
+          autoCreateCapa,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        operatorName?: string;
+        recordedAt?: string;
+      };
+      if (!res.ok) throw new Error(data.error || "Error al guardar registro");
 
-        if (!allPassed && autoCreateCapa) {
-          const failed = itemsChecked
-            .filter((i) => !i.ok)
-            .map((i) => i.item)
-            .join("; ");
-          await supabase.from("capas").insert({
-            plant_id: plant.id,
-            checkpoint_id: checkpoint.id,
-            source: "poes_alert",
-            severity: "media",
-            title: `Desvío POES en ${checkpoint.name} (${shift})`,
-            description: `Ítems no conformes: ${failed}. ${notes.trim()}`,
-            corrective_action: correctiveAction.trim() || "Re-limpieza y verificación inmediata",
-            responsible: plant.technical_director || "Encargado de Calidad",
-            status: "abierta",
-            reported_by: operatorName.trim(),
-          });
-        }
-      } else {
-        if (!capaTitle.trim() || !capaDesc.trim()) {
-          throw new Error("Completá el título y la descripción del desvío.");
-        }
-        const { error: insErr } = await supabase.from("capas").insert({
-          plant_id: plant.id,
-          checkpoint_id: checkpoint.id,
-          source: "manual",
-          severity: capaSeverity,
-          title: capaTitle.trim(),
-          description: capaDesc.trim(),
-          corrective_action: correctiveAction.trim() || null,
-          responsible: capaResponsible.trim() || "Encargado de Calidad",
-          status: "abierta",
-          reported_by: operatorName.trim(),
-        });
-        if (insErr) throw insErr;
-      }
-
+      setPin("");
+      setSavedBy(data.operatorName ?? null);
       setSubmittedAt(
         new Intl.DateTimeFormat("es-AR", {
           hour: "2-digit",
           minute: "2-digit",
           day: "2-digit",
           month: "2-digit",
-        }).format(new Date())
+        }).format(data.recordedAt ? new Date(data.recordedAt) : new Date())
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al guardar registro");
@@ -232,6 +182,7 @@ export default function OperatorQrPage() {
           <h1 className="mt-4 text-xl font-bold text-slate-900">Registro guardado</h1>
           <p className="mt-1 text-sm text-slate-600">
             {checkpoint?.name} · {submittedAt}
+            {savedBy ? ` · ${savedBy}` : ""}
           </p>
           <p className="mt-2 text-xs text-slate-500">
             Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF.
@@ -506,16 +457,23 @@ export default function OperatorQrPage() {
 
             <div>
               <label className="block text-sm font-semibold text-slate-800">
-                Operario (nombre / iniciales) *
+                Tu PIN de operario *
               </label>
               <input
-                type="text"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                pattern="[0-9]{4,6}"
+                maxLength={6}
                 required
-                placeholder="Ej. Lucas M."
-                value={operatorName}
-                onChange={(e) => setOperatorName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                placeholder="4 a 6 dígitos"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center text-lg tracking-[0.5em]"
               />
+              <p className="mt-1 text-xs text-slate-500">
+                Tu firma en el registro. Si no tenés PIN, pedíselo al encargado de calidad.
+              </p>
             </div>
 
             {checkpoint.control_type !== "capa" && (
