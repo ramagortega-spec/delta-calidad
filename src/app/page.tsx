@@ -1,0 +1,533 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  FileText,
+  QrCode,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Thermometer,
+} from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { supabase } from "@/lib/supabase";
+import { formatDateTimeAR, isToday } from "@/lib/format";
+import type {
+  Capa,
+  CapaStatus,
+  Checkpoint,
+  Plant,
+  PoesLog,
+  TemperatureLog,
+} from "@/lib/types";
+
+export default function DashboardPage() {
+  const [plant, setPlant] = useState<Plant | null>(null);
+  const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
+  const [tempLogs, setTempLogs] = useState<TemperatureLog[]>([]);
+  const [poesLogs, setPoesLogs] = useState<PoesLog[]>([]);
+  const [capas, setCapas] = useState<Capa[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"temps" | "poes" | "capas">("temps");
+  const [updatingCapaId, setUpdatingCapaId] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data: plantsData, error: plantsErr } = await supabase
+        .from("plants")
+        .select("*")
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      if (plantsErr) throw plantsErr;
+      const currentPlant = plantsData?.[0] as Plant | undefined;
+      if (!currentPlant) {
+        setError("No se encontró ninguna planta configurada en Supabase.");
+        setLoading(false);
+        return;
+      }
+      setPlant(currentPlant);
+
+      const [cpRes, tempRes, poesRes, capaRes] = await Promise.all([
+        supabase
+          .from("checkpoints")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .eq("active", true)
+          .order("control_type", { ascending: true }),
+        supabase
+          .from("temperature_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .order("recorded_at", { ascending: false })
+          .limit(30),
+        supabase
+          .from("poes_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .order("recorded_at", { ascending: false })
+          .limit(30),
+        supabase
+          .from("capas")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .order("created_at", { ascending: false })
+          .limit(30),
+      ]);
+
+      if (cpRes.error) throw cpRes.error;
+      if (tempRes.error) throw tempRes.error;
+      if (poesRes.error) throw poesRes.error;
+      if (capaRes.error) throw capaRes.error;
+
+      setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
+      setTempLogs((tempRes.data ?? []) as TemperatureLog[]);
+      setPoesLogs((poesRes.data ?? []) as PoesLog[]);
+      setCapas((capaRes.data ?? []) as Capa[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error cargando datos");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleCapaStatus = async (capaId: string, nextStatus: CapaStatus) => {
+    setUpdatingCapaId(capaId);
+    const { error: updErr } = await supabase
+      .from("capas")
+      .update({
+        status: nextStatus,
+        closed_at: nextStatus === "cerrada" ? new Date().toISOString() : null,
+      })
+      .eq("id", capaId);
+
+    if (!updErr) {
+      setCapas((prev) =>
+        prev.map((c) =>
+          c.id === capaId
+            ? {
+                ...c,
+                status: nextStatus,
+                closed_at: nextStatus === "cerrada" ? new Date().toISOString() : null,
+              }
+            : c
+        )
+      );
+    }
+    setUpdatingCapaId(null);
+  };
+
+  const checkpointById = new Map(checkpoints.map((cp) => [cp.id, cp]));
+  const tempsToday = tempLogs.filter((t) => isToday(t.recorded_at));
+  const poesToday = poesLogs.filter((p) => isToday(p.recorded_at));
+  const alertsCount = tempLogs.filter((t) => t.is_out_of_range).length;
+  const openCapas = capas.filter((c) => c.status !== "cerrada");
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Navbar plantName={plant?.name} />
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {/* Encabezado de planta */}
+        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                MVP Planta Activa
+              </span>
+              {plant?.rne && (
+                <span className="text-xs font-medium text-slate-500">{plant.rne}</span>
+              )}
+            </div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+              {plant?.name ?? "Cargando planta..."}
+            </h1>
+            {plant && (
+              <p className="text-sm text-slate-600">
+                {plant.industry} · {plant.location} · DT: {plant.technical_director}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={loadData}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Actualizar
+            </button>
+            <Link
+              href="/qr"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <QrCode className="h-4 w-4" />
+              Carteles QR
+            </Link>
+            <Link
+              href="/auditoria"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+            >
+              <FileText className="h-4 w-4" />
+              Exportar Auditoría PDF
+            </Link>
+          </div>
+        </div>
+
+        {error && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {/* KPIs rápidos */}
+        <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Controles hoy</span>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900">
+              {tempsToday.length + poesToday.length}
+            </p>
+            <p className="text-xs text-slate-500">
+              {tempsToday.length} temp. · {poesToday.length} POES
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Temp. fuera de rango</span>
+              <Thermometer className="h-4 w-4 text-red-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900">{alertsCount}</p>
+            <p className="text-xs text-slate-500">En los últimos registros</p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>CAPAs abiertas</span>
+              <ShieldAlert className="h-4 w-4 text-amber-500" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900">{openCapas.length}</p>
+            <p className="text-xs text-slate-500">{capas.length} registradas en total</p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Puntos QR activos</span>
+              <QrCode className="h-4 w-4 text-slate-600" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900">{checkpoints.length}</p>
+            <p className="text-xs text-slate-500">Listos para escanear en planta</p>
+          </div>
+        </section>
+
+        {/* Semáforo diario por punto de control */}
+        <section className="mb-8">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">
+              Semáforo diario por equipo / sector
+            </h2>
+            <span className="text-xs text-slate-500">
+              Tocá &ldquo;Cargar registro&rdquo; para simular el escaneo QR del operario
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {checkpoints.map((cp) => {
+              const todayCount =
+                cp.control_type === "temperature"
+                  ? tempsToday.filter((t) => t.checkpoint_id === cp.id).length
+                  : cp.control_type === "poes"
+                  ? poesToday.filter((p) => p.checkpoint_id === cp.id).length
+                  : openCapas.length;
+
+              const lastTemp = tempLogs.find((t) => t.checkpoint_id === cp.id);
+              const lastPoes = poesLogs.find((p) => p.checkpoint_id === cp.id);
+
+              let statusColor = "bg-emerald-500";
+              let statusLabel = "Al día";
+
+              if (cp.control_type === "temperature") {
+                if (lastTemp?.is_out_of_range) {
+                  statusColor = "bg-red-500";
+                  statusLabel = `Alerta (${lastTemp.recorded_temp} °C)`;
+                } else if (todayCount < cp.daily_target) {
+                  statusColor = "bg-amber-400";
+                  statusLabel = `Faltan ${cp.daily_target - todayCount} hoy`;
+                }
+              } else if (cp.control_type === "poes") {
+                if (lastPoes && !lastPoes.all_passed) {
+                  statusColor = "bg-red-500";
+                  statusLabel = "Con observaciones";
+                } else if (todayCount < cp.daily_target) {
+                  statusColor = "bg-amber-400";
+                  statusLabel = `Faltan ${cp.daily_target - todayCount} hoy`;
+                }
+              } else {
+                statusColor = openCapas.length > 0 ? "bg-amber-400" : "bg-emerald-500";
+                statusLabel =
+                  openCapas.length > 0 ? `${openCapas.length} abiertas` : "Sin pendientes";
+              }
+
+              return (
+                <div
+                  key={cp.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className={`h-2.5 w-2.5 rounded-full ${statusColor}`} />
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          {cp.control_type === "temperature"
+                            ? `Temperatura (${cp.min_temp} a ${cp.max_temp} °C)`
+                            : cp.control_type === "poes"
+                            ? "POES Limpieza"
+                            : "Desvíos / CAPAs"}
+                        </span>
+                      </div>
+                      <h3 className="mt-1 font-semibold text-slate-900">{cp.name}</h3>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                    <div className="text-xs text-slate-500">
+                      {cp.control_type === "temperature" && lastTemp && (
+                        <>
+                          Último: <strong>{lastTemp.recorded_temp} °C</strong> ·{" "}
+                          {formatDateTimeAR(lastTemp.recorded_at)}
+                        </>
+                      )}
+                      {cp.control_type === "poes" && lastPoes && (
+                        <>
+                          Último: <strong>{lastPoes.shift}</strong> ·{" "}
+                          {formatDateTimeAR(lastPoes.recorded_at)}
+                        </>
+                      )}
+                      {cp.control_type === "capa" && (
+                        <>Reporte directo de desvíos desde planta</>
+                      )}
+                    </div>
+
+                    {plant && (
+                      <Link
+                        href={`/c/${plant.slug}/${cp.qr_code}`}
+                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        Cargar registro →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Pestañas de historial */}
+        <section className="rounded-xl border border-slate-200 bg-white">
+          <div className="flex border-b border-slate-200 px-4">
+            {[
+              { id: "temps" as const, label: `Temperaturas (${tempLogs.length})`, icon: Thermometer },
+              { id: "poes" as const, label: `POES Limpieza (${poesLogs.length})`, icon: Sparkles },
+              { id: "capas" as const, label: `Desvíos / CAPAs (${capas.length})`, icon: AlertTriangle },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`flex items-center gap-1.5 border-b-2 px-4 py-3 text-sm font-medium transition ${
+                  activeTab === id
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="p-4">
+            {activeTab === "temps" && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <th className="py-2 pr-4">Fecha / Hora</th>
+                      <th className="py-2 pr-4">Equipo</th>
+                      <th className="py-2 pr-4">Lectura</th>
+                      <th className="py-2 pr-4">Estado</th>
+                      <th className="py-2 pr-4">Operario</th>
+                      <th className="py-2">Observación / Acción correctiva</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {tempLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">
+                          {formatDateTimeAR(log.recorded_at)}
+                        </td>
+                        <td className="py-2.5 pr-4 font-medium text-slate-900">
+                          {checkpointById.get(log.checkpoint_id)?.name ?? "Equipo"}
+                        </td>
+                        <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
+                          {log.recorded_temp} °C
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          {log.is_out_of_range ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                              <AlertTriangle className="h-3 w-3" /> Fuera de rango
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3" /> OK
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-4 text-slate-700">{log.operator_name}</td>
+                        <td className="py-2.5 text-xs text-slate-600">
+                          {log.corrective_action ? (
+                            <span className="font-medium text-red-700">
+                              AC: {log.corrective_action}
+                            </span>
+                          ) : (
+                            log.notes || "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {activeTab === "poes" && (
+              <div className="space-y-3">
+                {poesLogs.map((log) => {
+                  const passedCount = log.items_checked.filter((i) => i.ok).length;
+                  return (
+                    <div
+                      key={log.id}
+                      className="rounded-lg border border-slate-200 p-3.5 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-slate-900">
+                            {checkpointById.get(log.checkpoint_id)?.name ?? "Sector"}
+                          </span>
+                          <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                            {log.shift}
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            log.all_passed
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {passedCount}/{log.items_checked.length} ítems OK
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" /> {formatDateTimeAR(log.recorded_at)}
+                        </span>
+                        <span>Operario: {log.operator_name}</span>
+                        {log.sanitizer_used && <span>Sanitizante: {log.sanitizer_used}</span>}
+                      </div>
+                      {log.notes && (
+                        <p className="mt-2 text-xs text-slate-700">Notas: {log.notes}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeTab === "capas" && (
+              <div className="space-y-3">
+                {capas.map((capa) => (
+                  <div
+                    key={capa.id}
+                    className="rounded-lg border border-slate-200 p-4 text-sm"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${
+                              capa.severity === "critica" || capa.severity === "alta"
+                                ? "bg-red-100 text-red-700"
+                                : capa.severity === "media"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {capa.severity}
+                          </span>
+                          <h3 className="font-semibold text-slate-900">{capa.title}</h3>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">{capa.description}</p>
+                        {capa.corrective_action && (
+                          <p className="mt-1 text-xs text-slate-700">
+                            <strong>Acción correctiva:</strong> {capa.corrective_action}
+                          </p>
+                        )}
+                        <p className="mt-1.5 text-xs text-slate-500">
+                          Responsable: {capa.responsible} · Reportó: {capa.reported_by} ·{" "}
+                          {formatDateTimeAR(capa.created_at)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {(["abierta", "en_curso", "cerrada"] as CapaStatus[]).map((st) => (
+                          <button
+                            key={st}
+                            disabled={updatingCapaId === capa.id}
+                            onClick={() => handleCapaStatus(capa.id, st)}
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                              capa.status === st
+                                ? st === "cerrada"
+                                  ? "bg-emerald-600 text-white"
+                                  : st === "en_curso"
+                                  ? "bg-amber-500 text-white"
+                                  : "bg-red-600 text-white"
+                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            {st === "en_curso"
+                              ? "En curso"
+                              : st === "cerrada"
+                              ? "Cerrada"
+                              : "Abierta"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

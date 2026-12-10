@@ -6,6 +6,23 @@ Sistema liviano de **calidad alimentaria sin papel + IA** (BPM, POES, control de
 Toda la documentación de producto, modelo de negocio, alcance del MVP y guiones de validación vive en la bóveda de Obsidian:
 - `R:\Bovedas\Segundo Cerebro\01-notas\proyectos\Delta\`
 
-## Estado actual
-- **Fase:** Inicialización del repositorio (pendiente definición final de stack y construcción del MVP de 7–10 días).
-- **Alcance MVP:** 3 planillas precargadas (Temperaturas, POES Limpieza, Desvíos/CAPAs) + carga móvil sin fricción + tablero semáforo + exportación a PDF de auditoría.
+## Stack
+- **Frontend / Fullstack:** Next.js 15 (App Router) + TypeScript + Tailwind CSS v4
+- **Base de datos:** Supabase (Postgres + RLS)
+- **Hosting:** Vercel
+
+## Rutas del MVP v0.1
+- `/` — Tablero del DT / Dueño con KPIs, semáforo diario por equipo/sector, historial y gestión de CAPAs.
+- `/c/[plantSlug]/[qrCode]` — Vista mobile-first para operarios al escanear el QR (Temperaturas con alerta + CAPA automática, POES con checklist táctil, y reporte directo de CAPA).
+- `/qr` — Generador de carteles QR imprimibles por equipo/sector.
+- `/auditoria` — Paquete de Auditoría formal por rango de fechas, exportable a PDF en 1 clic.
+
+## Correr localmente
+```powershell
+npm install
+npm run dev
+```
+Abrir `http://localhost:3000`. Requiere `.env.local` con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (ver `.env.example`).
+
+## Nota de seguridad para pasar de Demo a Producción multi-cliente
+En este MVP v0.1, RLS está habilitado con políticas abiertas para demo y carga QR sin login. Antes de incorporar múltiples clientes pagos, agregar Supabase Auth + tabla `plant_members` (aislamiento por `auth.uid()`) y tokens firmados por QR.
