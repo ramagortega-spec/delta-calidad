@@ -9,4 +9,4 @@ Delta: sistema de calidad alimentaria sin papel + IA (BPM, POES, controles diari
 - Interfaz diseñada para ser internacionalizable desde el inicio (ES por defecto en MVP, preparada para EN al escalar a USD). Documentación técnica, commits y changelog en español.
 - Ramiro decide producto y valida con clientes reales. Si un cambio altera el alcance del MVP, proponerlo antes de implementarlo.
 - Registrar cada cambio relevante en `CHANGELOG.md` con fecha y autor (`Ramiro` / `Claude` / `Antigravity`).
-- Stack técnico: pendiente de confirmación de Ramiro (ver `Delta - MVP y alcance.md` en la bóveda).
+- Stack técnico: Next.js (App Router) + TypeScript + Tailwind CSS + Supabase (Postgres/Auth/Storage) + Vercel. Carga de operarios en MVP vía web móvil con QR por sector/equipo (WhatsApp en Fase 2).
