@@ -42,6 +42,7 @@ export default function DashboardPage() {
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [amending, setAmending] = useState<string | null>(null);
   const [qrTokens, setQrTokens] = useState<Record<string, string>>({});
+  const [qrTokenError, setQrTokenError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!plant) {
@@ -102,9 +103,16 @@ export default function DashboardPage() {
       setCapas((capaRes.data ?? []) as Capa[]);
 
       // Tokens firmados para el atajo "Cargar registro" (simula escanear el cartel).
-      const tokRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
-      const tok = (await tokRes.json().catch(() => ({}))) as { tokens?: Record<string, string> };
-      setQrTokens(tok.tokens ?? {});
+      // Si falla, no rompe el tablero: los botones quedan en "Sin token" con el motivo.
+      try {
+        const tokRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
+        const tok = (await tokRes.json().catch(() => ({}))) as { tokens?: Record<string, string>; error?: string };
+        setQrTokens(tok.tokens ?? {});
+        setQrTokenError(tokRes.ok ? null : tok.error ?? `Error ${tokRes.status} al pedir tokens QR`);
+      } catch {
+        setQrTokens({});
+        setQrTokenError("No se pudieron pedir los tokens QR");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error cargando datos");
     } finally {
@@ -349,14 +357,21 @@ export default function DashboardPage() {
                       )}
                     </div>
 
-                    {plant && (
+                    {plant && qrTokens[cp.qr_code] ? (
                       <Link
-                        href={`/c/${plant.slug}/${cp.qr_code}?t=${qrTokens[cp.qr_code] ?? ""}`}
+                        href={`/c/${plant.slug}/${cp.qr_code}?t=${qrTokens[cp.qr_code]}`}
                         className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                       >
                         Cargar registro →
                       </Link>
-                    )}
+                    ) : plant ? (
+                      <span
+                        className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500"
+                        title={qrTokenError ?? "Sin token firmado para este punto"}
+                      >
+                        Sin token
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               );
