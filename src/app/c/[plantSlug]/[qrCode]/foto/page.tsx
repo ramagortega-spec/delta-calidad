@@ -6,8 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import type { CapaSeverity, Checkpoint, Plant } from "@/lib/types";
+import type { CapaSeverity, Checkpoint } from "@/lib/types";
 
 type Confianza = "alta" | "media" | "baja";
 
@@ -120,7 +119,7 @@ export default function CargaPorFotoPage() {
   const qrToken = useSearchParams().get("t");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const [plant, setPlant] = useState<{ name: string } | null>(null);
   const [cp, setCp] = useState<Checkpoint | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,21 +140,18 @@ export default function CargaPorFotoPage() {
         setLoading(false);
         return;
       }
-      const { data: p } = await supabase.from("plants").select("*").eq("slug", params.plantSlug).single();
-      if (!p) {
-        setError("Planta no encontrada.");
-        setLoading(false);
-        return;
+      // El servidor valida la firma del QR y devuelve solo lo necesario (misma ruta que la carga manual).
+      const res = await fetch(
+        `/api/qr-context?plant=${encodeURIComponent(params.plantSlug)}&qr=${encodeURIComponent(params.qrCode)}&t=${encodeURIComponent(qrToken)}`
+      );
+      const ctx = (await res.json().catch(() => null)) as
+        | { plant?: { name: string }; checkpoint?: Checkpoint; error?: string }
+        | null;
+      if (!res.ok || !ctx?.plant || !ctx.checkpoint) setError(ctx?.error ?? "No se pudo abrir este punto de control.");
+      else {
+        setPlant(ctx.plant);
+        setCp(ctx.checkpoint);
       }
-      setPlant(p as Plant);
-      const { data: c } = await supabase
-        .from("checkpoints")
-        .select("*")
-        .eq("plant_id", p.id)
-        .eq("qr_code", params.qrCode)
-        .single();
-      if (!c) setError("Punto de control QR no encontrado.");
-      else setCp(c as Checkpoint);
       setLoading(false);
     })();
   }, [params.plantSlug, params.qrCode, qrToken]);
