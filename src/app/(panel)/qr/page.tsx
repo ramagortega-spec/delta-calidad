@@ -21,6 +21,16 @@ export default function QrPostersPage() {
   const [tokenError, setTokenError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    // Corta cualquier paso que tarde demasiado para no quedar en "Generando..." para siempre.
+    const withTimeout = <T,>(p: PromiseLike<T>, ms: number, step: string): Promise<T> =>
+      Promise.race([
+        Promise.resolve(p),
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error(`${step}: no respondió en ${ms / 1000} s`)), ms)
+        ),
+      ]);
+
     const load = async () => {
       setLoading(true);
       setTokenError(null);
@@ -31,51 +41,70 @@ export default function QrPostersPage() {
         return;
       }
 
-      const { data: cps } = await supabase
-        .from("checkpoints")
-        .select("*")
-        .eq("plant_id", currentPlant.id)
-        .eq("active", true)
-        .order("control_type", { ascending: true });
-
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      // Cada cartel lleva un token firmado en el servidor; sin él la carga se rechaza.
-      const tokenRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
-      const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
-        tokens?: Record<string, string>;
-        error?: string;
-      };
-      if (tokenRes.ok && !tokenBody.tokens) {
-        setTokenError("No se pudieron firmar los QR: el servidor no devolvió tokens.");
-      }
-      if (!tokenRes.ok) {
-        setTokenError(
-          `No se pudieron firmar los QR (${tokenRes.status}): ${tokenBody.error ?? "error del servidor"}`
+      try {
+        const { data: cps, error: cpsErr } = await withTimeout(
+          supabase
+            .from("checkpoints")
+            .select("*")
+            .eq("plant_id", currentPlant.id)
+            .eq("active", true)
+            .order("control_type", { ascending: true }),
+          15000,
+          "Puntos de control"
         );
+        if (cpsErr) throw new Error(`Puntos de control: ${cpsErr.message}`);
+
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        // Cada cartel lleva un token firmado en el servidor; sin él la carga se rechaza.
+        const tokenRes = await withTimeout(
+          fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`, { cache: "no-store" }),
+          15000,
+          "Firma de QR"
+        );
+        const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
+          tokens?: Record<string, string>;
+          error?: string;
+        };
+        if (!tokenRes.ok) {
+          throw new Error(
+            `No se pudieron firmar los QR (${tokenRes.status}): ${tokenBody.error ?? "error del servidor"}`
+          );
+        }
+        if (!tokenBody.tokens) throw new Error("No se pudieron firmar los QR: el servidor no devolvió tokens.");
+        const tokens = tokenBody.tokens;
+        const list = (cps ?? []) as Checkpoint[];
+        if (list.length === 0) throw new Error("Esta planta no tiene puntos de control activos.");
+
+        const enriched = await Promise.all(
+          list.map(async (cp) => {
+            const token = tokens[cp.qr_code] ?? "";
+            // Sin token firmado no se genera QR: un cartel sin ?t= sería rechazado en planta.
+            if (!token) return { ...cp, qrDataUrl: "", targetUrl: "" };
+            const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${encodeURIComponent(token)}`;
+            const qrDataUrl = await QRCode.toDataURL(targetUrl, {
+              width: 260,
+              margin: 1,
+              color: { dark: "#0f172a", light: "#ffffff" },
+            });
+            return { ...cp, qrDataUrl, targetUrl };
+          })
+        );
+        if (!cancelled) setItems(enriched);
+      } catch (err) {
+        console.error("[Delta /qr]", err);
+        if (!cancelled) {
+          setItems([]);
+          setTokenError(err instanceof Error ? err.message : "Error generando los QR.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      const tokens = tokenBody.tokens ?? {};
-      const list = (cps ?? []) as Checkpoint[];
-
-      const enriched = await Promise.all(
-        list.map(async (cp) => {
-          const token = tokens[cp.qr_code] ?? "";
-          // Sin token firmado no se genera QR: un cartel sin ?t= sería rechazado en planta.
-          if (!token) return { ...cp, qrDataUrl: "", targetUrl: "" };
-          const targetUrl = `${origin}/c/${currentPlant.slug}/${cp.qr_code}?t=${encodeURIComponent(token)}`;
-          const qrDataUrl = await QRCode.toDataURL(targetUrl, {
-            width: 260,
-            margin: 1,
-            color: { dark: "#0f172a", light: "#ffffff" },
-          });
-          return { ...cp, qrDataUrl, targetUrl };
-        })
-      );
-
-      setItems(enriched);
-      setLoading(false);
     };
 
     load();
+    return () => {
+      cancelled = true;
+    };
   }, [plant]);
 
   return (
