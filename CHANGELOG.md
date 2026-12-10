@@ -2,6 +2,14 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-10 (activación en producción)
+- **[Antigravity]** Activación en producción completada (pasos 0–5 de `handoff-antigravity-activacion.md`):
+  - Aplicadas migraciones en Supabase (`wklfomnnmpgnqdbhfsul`): seguridad QR+PIN, tablas de carga por foto (apagada por defecto) y login del DT con aislamiento RLS por planta.
+  - Desactivado el registro público en Supabase Auth; alta del DT (`Ramiro Ortega`) y de 2 operarios iniciales en `pastas-san-martin` (solo hash bcrypt en Postgres).
+  - Configuradas variables de producción en Vercel (`SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`, sin `CARGA_FOTO_HABILITADA` ni `ANTHROPIC_API_KEY`).
+  - Conectado repo GitHub `ramagortega-spec/delta-calidad` (`main`) y desplegado a producción en https://delta-calidad.vercel.app (`dpl_AA1QY6c3CqHX4vnnmaYQg68XK5tk`, commit `5e57553`).
+  - Verificado en producción: `/` y `/auditoria` redirigen (`307`) a `/login`, lectura anónima en Supabase bloqueada (`401`).
+
 ## 2026-12-11
 - **[Claude]** Login del DT y aislamiento por planta:
   - Migración `supabase/migrations/20261211_login_dt.sql`: tabla `plant_members` (usuario ↔ planta, roles `dt` / `dueno` / `lectura`; un DT puede tener varias plantas), función `is_plant_member` y políticas RLS de lectura solo para miembros en `plants`, `checkpoints`, `temperature_logs`, `poes_logs` y `capas`. Se borran las políticas abiertas del MVP y se revoca todo acceso de `anon`. Funciones `add_plant_member` / `remove_plant_member` (solo SQL editor). Columna `amended_by` y trigger que valida que la enmienda sea de un registro original de la misma planta y punto de control. Probada contra Postgres 16 local (con las tablas equivalentes y un esquema `auth` simulado).
