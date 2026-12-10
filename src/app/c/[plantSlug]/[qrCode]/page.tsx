@@ -11,14 +11,13 @@ import {
   Sparkles,
   Thermometer,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import type { CapaSeverity, Checkpoint, Plant } from "@/lib/types";
+import type { CapaSeverity, Checkpoint } from "@/lib/types";
 
 export default function OperatorQrPage() {
   const params = useParams<{ plantSlug: string; qrCode: string }>();
   const searchParams = useSearchParams();
   const qrToken = searchParams.get("t");
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const [plant, setPlant] = useState<{ name: string } | null>(null);
   const [checkpoint, setCheckpoint] = useState<Checkpoint | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -53,31 +52,22 @@ export default function OperatorQrPage() {
         setLoading(false);
         return;
       }
-      const { data: plantData, error: pErr } = await supabase
-        .from("plants")
-        .select("*")
-        .eq("slug", params.plantSlug)
-        .single();
-
-      if (pErr || !plantData) {
-        setError("Planta no encontrada.");
+      // La clave pública ya no lee tablas: el servidor valida la firma y devuelve lo mínimo.
+      const res = await fetch(
+        `/api/qr-context?plant=${encodeURIComponent(params.plantSlug)}&qr=${encodeURIComponent(
+          params.qrCode
+        )}&t=${encodeURIComponent(qrToken)}`
+      );
+      const ctx = (await res.json().catch(() => null)) as
+        | { plant?: { name: string }; checkpoint?: Checkpoint; error?: string }
+        | null;
+      if (!res.ok || !ctx?.plant || !ctx.checkpoint) {
+        setError(ctx?.error ?? "No se pudo abrir este punto de control.");
         setLoading(false);
         return;
       }
-      setPlant(plantData as Plant);
-
-      const { data: cpData, error: cErr } = await supabase
-        .from("checkpoints")
-        .select("*")
-        .eq("plant_id", plantData.id)
-        .eq("qr_code", params.qrCode)
-        .single();
-
-      if (cErr || !cpData) {
-        setError("Punto de control QR no encontrado.");
-        setLoading(false);
-        return;
-      }
+      setPlant(ctx.plant);
+      const cpData = ctx.checkpoint;
 
       const cp = cpData as Checkpoint;
       setCheckpoint(cp);

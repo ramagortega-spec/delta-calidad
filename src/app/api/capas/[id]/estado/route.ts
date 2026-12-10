@@ -1,7 +1,8 @@
 // Cambio de estado de una CAPA. La base solo deja cambiar estado/seguimiento, nunca el reporte original.
-// PENDIENTE: exigir login del DT (hoy el tablero es público como el resto del MVP).
+// Exige login y rol DT o dueño en la planta de la CAPA.
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { canWrite, getMembership } from "@/lib/supabase-server";
 
 const STATUSES = ["abierta", "en_curso", "cerrada"] as const;
 
@@ -12,7 +13,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!status || !STATUSES.includes(status as (typeof STATUSES)[number])) {
     return NextResponse.json({ error: "Estado inválido" }, { status: 400 });
   }
-  const { data, error } = await getSupabaseAdmin()
+  const db = getSupabaseAdmin();
+  const { data: capa } = await db.from("capas").select("plant_id").eq("id", id).maybeSingle();
+  if (!capa) return NextResponse.json({ error: "CAPA no encontrada" }, { status: 404 });
+  const member = await getMembership(capa.plant_id);
+  if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
+  if (!canWrite(member.role)) {
+    return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
+  }
+
+  const { data, error } = await db
     .from("capas")
     .update({ status })
     .eq("id", id)

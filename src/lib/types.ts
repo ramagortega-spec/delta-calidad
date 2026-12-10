@@ -1,6 +1,14 @@
 export type ControlType = "temperature" | "poes" | "capa";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
 export type CapaStatus = "abierta" | "en_curso" | "cerrada";
+export type MemberRole = "dt" | "dueno" | "lectura";
+
+export interface AmendmentFields {
+  operator_id?: string | null;
+  amends_id?: string | null;
+  amendment_reason?: string | null;
+  amended_by?: string | null;
+}
 
 export interface Plant {
   id: string;
@@ -26,7 +34,7 @@ export interface Checkpoint {
   active: boolean;
 }
 
-export interface TemperatureLog {
+export interface TemperatureLog extends AmendmentFields {
   id: string;
   plant_id: string;
   checkpoint_id: string;
@@ -45,7 +53,7 @@ export interface PoesCheckItem {
   ok: boolean;
 }
 
-export interface PoesLog {
+export interface PoesLog extends AmendmentFields {
   id: string;
   plant_id: string;
   checkpoint_id: string;

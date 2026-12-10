@@ -1,7 +1,8 @@
 // Devuelve el token firmado de cada punto de control de una planta, para imprimir los carteles.
-// PENDIENTE: proteger con el login del DT cuando exista (hoy el panel es público como el resto del MVP).
+// Solo para miembros de la planta (login del DT).
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getMembership } from "@/lib/supabase-server";
 import { signQr } from "@/lib/qr-token";
 
 export async function GET(req: Request) {
@@ -11,6 +12,9 @@ export async function GET(req: Request) {
   const db = getSupabaseAdmin();
   const { data: plant } = await db.from("plants").select("id, slug").eq("slug", plantSlug).single();
   if (!plant) return NextResponse.json({ error: "Planta no encontrada" }, { status: 404 });
+  if (!(await getMembership(plant.id))) {
+    return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
+  }
 
   const { data: cps, error } = await db
     .from("checkpoints")
