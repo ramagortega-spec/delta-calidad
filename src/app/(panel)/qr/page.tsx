@@ -18,10 +18,12 @@ export default function QrPostersPage() {
   const { plant } = usePlant();
   const [items, setItems] = useState<CheckpointWithQr[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tokenError, setTokenError] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
+      setTokenError(null);
       const currentPlant = plant;
       if (!currentPlant) {
         setItems([]);
@@ -39,9 +41,16 @@ export default function QrPostersPage() {
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       // Cada cartel lleva un token firmado en el servidor; sin él la carga se rechaza.
       const tokenRes = await fetch(`/api/qr-tokens?plant=${encodeURIComponent(currentPlant.slug)}`);
-      const { tokens = {} } = (await tokenRes.json().catch(() => ({}))) as {
+      const tokenBody = (await tokenRes.json().catch(() => ({}))) as {
         tokens?: Record<string, string>;
+        error?: string;
       };
+      if (!tokenRes.ok) {
+        setTokenError(
+          `No se pudieron firmar los QR (${tokenRes.status}): ${tokenBody.error ?? "error del servidor"}`
+        );
+      }
+      const tokens = tokenBody.tokens ?? {};
       const list = (cps ?? []) as Checkpoint[];
 
       const enriched = await Promise.all(
@@ -85,6 +94,12 @@ export default function QrPostersPage() {
             Imprimir carteles QR
           </button>
         </div>
+
+        {tokenError && (
+          <div className="no-print mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {tokenError}
+          </div>
+        )}
 
         {loading ? (
           <p className="text-sm text-slate-500">Generando códigos QR...</p>
