@@ -43,6 +43,7 @@ export default function OperatorQrPage() {
   const [capaDesc, setCapaDesc] = useState("");
   const [capaSeverity, setCapaSeverity] = useState<CapaSeverity>("media");
   const [capaResponsible, setCapaResponsible] = useState("Encargado de Calidad");
+  const [fotoHabilitada, setFotoHabilitada] = useState(false);
 
   useEffect(() => {
     const loadCheckpoint = async () => {
@@ -60,7 +61,7 @@ export default function OperatorQrPage() {
         )}&t=${encodeURIComponent(qrToken)}`
       );
       const ctx = (await res.json().catch(() => null)) as
-        | { plant?: { name: string }; checkpoint?: Checkpoint; error?: string }
+        | { plant?: { name: string }; checkpoint?: Checkpoint; fotoHabilitada?: boolean; error?: string }
         | null;
       if (!res.ok || !ctx?.plant || !ctx.checkpoint) {
         setError(ctx?.error ?? "No se pudo abrir este punto de control.");
@@ -68,6 +69,7 @@ export default function OperatorQrPage() {
         return;
       }
       setPlant(ctx.plant);
+      setFotoHabilitada(ctx.fotoHabilitada === true);
       const cpData = ctx.checkpoint;
 
       const cp = cpData as Checkpoint;
@@ -251,7 +253,7 @@ export default function OperatorQrPage() {
           </div>
         )}
 
-        {checkpoint && qrToken && (
+        {checkpoint && qrToken && fotoHabilitada && (
           <Link
             href={`/c/${params.plantSlug}/${params.qrCode}/foto?t=${encodeURIComponent(qrToken)}`}
             className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 hover:bg-emerald-100"

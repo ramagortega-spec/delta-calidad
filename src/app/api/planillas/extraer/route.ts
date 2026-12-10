@@ -3,6 +3,7 @@
 // el operario las revise y confirme con su PIN en /api/planillas/confirmar.
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { autenticar, CargaError } from "@/lib/registros";
 import { extraerPlanilla, ExtraccionError, MODELO_EXTRACCION, type MediaType } from "@/lib/extraccion-planilla";
@@ -24,6 +25,7 @@ function tipoImagen(buf: Buffer): { mediaType: MediaType; ext: string } | null {
 }
 
 export async function POST(req: Request) {
+  if (!cargaFotoHabilitada()) return NextResponse.json({ error: MENSAJE_FOTO_APAGADA }, { status: 403 });
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
 
