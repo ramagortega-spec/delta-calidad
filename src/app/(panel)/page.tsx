@@ -19,7 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { usePlant } from "@/components/PlantProvider";
 import { AmendmentForm } from "@/components/AmendmentForm";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
-import { formatDateTimeAR, isToday } from "@/lib/format";
+import { formatDateTimeAR, isToday, momentoControl } from "@/lib/format";
 import type {
   Capa,
   CapaStatus,
@@ -149,8 +149,8 @@ export default function DashboardPage() {
   // Valor vigente de cada registro: la última enmienda si existe, si no el original.
   const effTemp = (t: TemperatureLog) => tempAmend.get(t.id) ?? t;
   const effPoes = (p: PoesLog) => poesAmend.get(p.id) ?? p;
-  const tempsToday = tempLogs.filter((t) => isToday(t.recorded_at));
-  const poesToday = poesLogs.filter((p) => isToday(p.recorded_at));
+  const tempsToday = tempLogs.filter((t) => isToday(momentoControl(t)));
+  const poesToday = poesLogs.filter((p) => isToday(momentoControl(p)));
   const alertsCount = tempLogs.filter((t) => effTemp(t).is_out_of_range).length;
   const openCapas = capas.filter((c) => c.status !== "cerrada");
 
@@ -333,13 +333,15 @@ export default function DashboardPage() {
                       {cp.control_type === "temperature" && lastTemp && (
                         <>
                           Último: <strong>{lastTemp.recorded_temp} °C</strong> ·{" "}
-                          {formatDateTimeAR(lastTempOrig!.recorded_at)}
+                          {formatDateTimeAR(momentoControl(lastTempOrig!))}
+                          {lastTempOrig!.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastTempOrig!.recorded_at)}`}>FOTO</span>)}
                         </>
                       )}
                       {cp.control_type === "poes" && lastPoes && (
                         <>
                           Último: <strong>{lastPoes.shift}</strong> ·{" "}
-                          {formatDateTimeAR(lastPoesOrig!.recorded_at)}
+                          {formatDateTimeAR(momentoControl(lastPoesOrig!))}
+                          {lastPoesOrig!.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(lastPoesOrig!.recorded_at)}`}>FOTO</span>)}
                         </>
                       )}
                       {cp.control_type === "capa" && (
@@ -407,7 +409,8 @@ export default function DashboardPage() {
                         <Fragment key={orig.id}>
                           <tr>
                             <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">
-                              {formatDateTimeAR(orig.recorded_at)}
+                              {formatDateTimeAR(momentoControl(orig))}
+                              {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
                             </td>
                             <td className="py-2.5 pr-4 font-medium text-slate-900">
                               {checkpointById.get(orig.checkpoint_id)?.name ?? "Equipo"}
@@ -431,7 +434,10 @@ export default function DashboardPage() {
                                 </span>
                               )}
                             </td>
-                            <td className="py-2.5 pr-4 text-slate-700">{orig.operator_name}</td>
+                            <td className="py-2.5 pr-4 text-slate-700">
+                              {orig.operator_name}
+                              {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                            </td>
                             <td className="py-2.5 text-xs text-slate-600">
                               {log.corrective_action ? (
                                 <span className="font-medium text-red-700">
@@ -512,9 +518,13 @@ export default function DashboardPage() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5" /> {formatDateTimeAR(orig.recorded_at)}
+                          <Clock className="h-3.5 w-3.5" /> {formatDateTimeAR(momentoControl(orig))}
+                          {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
                         </span>
-                        <span>Operario: {orig.operator_name}</span>
+                        <span>
+                          Operario: {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </span>
                         {log.sanitizer_used && <span>Sanitizante: {log.sanitizer_used}</span>}
                       </div>
                       {(log.notes || orig.notes) && (

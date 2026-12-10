@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
   ShieldCheck,
   Sparkles,
@@ -248,6 +249,18 @@ export default function OperatorQrPage() {
               )}
             </div>
           </div>
+        )}
+
+        {checkpoint && qrToken && (
+          <Link
+            href={`/c/${params.plantSlug}/${params.qrCode}/foto?t=${encodeURIComponent(qrToken)}`}
+            className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 hover:bg-emerald-100"
+          >
+            <Camera className="h-5 w-5 shrink-0 text-emerald-700" />
+            <span>
+              <b>¿Tenés la planilla en papel?</b> Sacale una foto y la IA la pasa a registros para que la revises.
+            </span>
+          </Link>
         )}
 
         {error && (

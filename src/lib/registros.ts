@@ -1,0 +1,275 @@
+// Lógica compartida de carga de registros (QR manual y foto de planilla). Solo servidor.
+// Un único lugar decide: quién firma (QR + PIN), qué es fuera de rango (datos del punto de
+// control, nunca del cliente) y cuándo se abre una CAPA de alerta.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { verifyQr } from "@/lib/qr-token";
+import type { CapaSeverity, Checkpoint } from "@/lib/types";
+
+export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
+export const clean = (s: unknown, max = 1000) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+
+export class CargaError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+  }
+}
+
+export interface Contexto {
+  plant: { id: string; technical_director: string | null };
+  cp: Checkpoint;
+  operatorId: string;
+  operatorName: string;
+}
+
+/** Valida firma del QR, planta, punto de control activo y PIN del operario. */
+export async function autenticar(
+  db: SupabaseClient,
+  input: { plantSlug?: unknown; qrCode?: unknown; token?: unknown; pin?: unknown }
+): Promise<Contexto> {
+  const plantSlug = clean(input.plantSlug, 100);
+  const qrCode = clean(input.qrCode, 100);
+  const token = typeof input.token === "string" ? input.token : null;
+  if (!verifyQr(plantSlug, qrCode, token)) {
+    throw new CargaError("Este QR no es válido. Pedí al encargado un cartel nuevo.", 403);
+  }
+  const pin = clean(input.pin, 6);
+  if (!/^[0-9]{4,6}$/.test(pin)) throw new CargaError("Ingresá tu PIN de 4 a 6 dígitos.");
+
+  const { data: plant } = await db
+    .from("plants")
+    .select("id, technical_director")
+    .eq("slug", plantSlug)
+    .single();
+  if (!plant) throw new CargaError("Planta no encontrada.", 404);
+
+  const { data: cpData } = await db
+    .from("checkpoints")
+    .select("*")
+    .eq("plant_id", plant.id)
+    .eq("qr_code", qrCode)
+    .eq("active", true)
+    .single();
+  if (!cpData) throw new CargaError("Punto de control no encontrado.", 404);
+
+  const { data: auth, error: authErr } = await db.rpc("verify_operator_pin", {
+    p_plant_id: plant.id,
+    p_pin: pin,
+  });
+  const op = Array.isArray(auth) ? auth[0] : auth;
+  if (authErr || !op) throw new CargaError("No se pudo validar el PIN.", 500);
+  if (op.locked) throw new CargaError("Demasiados intentos fallidos. Esperá 15 minutos.", 429);
+  if (!op.operator_id) throw new CargaError("PIN incorrecto.", 401);
+
+  return {
+    plant,
+    cp: cpData as Checkpoint,
+    operatorId: op.operator_id,
+    operatorName: op.operator_name,
+  };
+}
+
+/** Origen del dato. 'foto' exige el id de la importación (imagen + extracción guardadas). */
+export interface Origen {
+  origin: "qr" | "foto";
+  photoImportId?: string;
+  /** Fecha/hora escrita en la planilla de papel (declarada, no reemplaza la hora del servidor). */
+  paperRecordedAt?: string | null;
+  /** Quién firmó en el papel, si figura. */
+  paperOperatorName?: string | null;
+}
+
+export interface Lectura {
+  recordedTemp?: unknown;
+  shift?: unknown;
+  checked?: unknown;
+  sanitizer?: unknown;
+  capaTitle?: unknown;
+  capaDescription?: unknown;
+  capaSeverity?: unknown;
+  capaResponsible?: unknown;
+  notes?: unknown;
+  correctiveAction?: unknown;
+  autoCreateCapa?: unknown;
+}
+
+export interface Resultado {
+  outOfRange: boolean;
+  capaCreated: boolean;
+}
+
+function origenCols(o: Origen) {
+  if (o.origin === "foto" && !o.photoImportId) throw new Error("Falta photoImportId para origen foto");
+  return o.origin === "foto"
+    ? {
+        origin: "foto",
+        photo_import_id: o.photoImportId,
+        paper_recorded_at: o.paperRecordedAt ?? null,
+        paper_operator_name: o.paperOperatorName ?? null,
+      }
+    : {};
+}
+
+function cuandoTexto(o: Origen) {
+  if (o.origin !== "foto" || !o.paperRecordedAt) return "";
+  const f = new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(o.paperRecordedAt));
+  return ` Según planilla en papel del ${f} (cargada desde foto).`;
+}
+
+/** Valida y guarda un registro. Lanza CargaError ante datos inválidos (antes de escribir). */
+export async function validarLectura(ctx: Contexto, l: Lectura): Promise<void> {
+  const { cp } = ctx;
+  if (cp.control_type === "temperature") {
+    const temp = Number(l.recordedTemp);
+    if (l.recordedTemp === null || l.recordedTemp === "" || !Number.isFinite(temp) || temp < -60 || temp > 150) {
+      throw new CargaError("Ingresá una temperatura válida.");
+    }
+    const out = (cp.min_temp !== null && temp < cp.min_temp) || (cp.max_temp !== null && temp > cp.max_temp);
+    if (out && !clean(l.correctiveAction)) {
+      throw new CargaError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
+    }
+  } else if (cp.control_type === "capa") {
+    if (!clean(l.capaTitle, 200) || !clean(l.capaDescription, 2000)) {
+      throw new CargaError("Completá el título y la descripción del desvío.");
+    }
+  }
+}
+
+export async function guardarLectura(
+  db: SupabaseClient,
+  ctx: Contexto,
+  l: Lectura,
+  origen: Origen = { origin: "qr" }
+): Promise<Resultado> {
+  await validarLectura(ctx, l);
+  const { plant, cp, operatorId, operatorName } = ctx;
+  const notes = clean(l.notes) || null;
+  const corrective = clean(l.correctiveAction);
+  const responsible = plant.technical_director || "Encargado de Calidad";
+  const autoCapa = l.autoCreateCapa !== false;
+  const extra = origenCols(origen);
+  const capaExtra = origen.origin === "foto" ? { origin: "foto", photo_import_id: origen.photoImportId } : {};
+  const cuando = cuandoTexto(origen);
+
+  if (cp.control_type === "temperature") {
+    const temp = Number(l.recordedTemp);
+    const out = (cp.min_temp !== null && temp < cp.min_temp) || (cp.max_temp !== null && temp > cp.max_temp);
+    const { error } = await db.from("temperature_logs").insert({
+      plant_id: plant.id,
+      checkpoint_id: cp.id,
+      recorded_temp: temp,
+      min_allowed: cp.min_temp,
+      max_allowed: cp.max_temp,
+      is_out_of_range: out,
+      operator_id: operatorId,
+      operator_name: operatorName,
+      notes,
+      corrective_action: out ? corrective : null,
+      ...extra,
+    });
+    if (error) throw new CargaError("No se pudo guardar el registro.", 500);
+    let capaCreated = false;
+    if (out && autoCapa) {
+      const { error: capaErr } = await db.from("capas").insert({
+        plant_id: plant.id,
+        checkpoint_id: cp.id,
+        source: "temperature_alert",
+        severity: "alta",
+        title: `Temperatura fuera de rango en ${cp.name} (${temp} °C)`,
+        description:
+          `Lectura registrada: ${temp} °C (rango permitido: ${cp.min_temp} a ${cp.max_temp} °C).${cuando} ${notes ?? ""}`.trim(),
+        corrective_action: corrective,
+        responsible,
+        status: "abierta",
+        reported_by: operatorName,
+        reported_by_operator_id: operatorId,
+        ...capaExtra,
+      });
+      capaCreated = !capaErr;
+    }
+    return { outOfRange: out, capaCreated };
+  }
+
+  if (cp.control_type === "poes") {
+    const checked = Array.isArray(l.checked) ? l.checked : [];
+    const items = cp.checklist_items.map((item, i) => ({ item, ok: checked[i] === true }));
+    const allPassed = items.every((i) => i.ok);
+    const shift = clean(l.shift, 60) || "Sin turno";
+    const { error } = await db.from("poes_logs").insert({
+      plant_id: plant.id,
+      checkpoint_id: cp.id,
+      shift,
+      items_checked: items,
+      all_passed: allPassed,
+      sanitizer_used: clean(l.sanitizer, 200) || null,
+      operator_id: operatorId,
+      operator_name: operatorName,
+      notes,
+      ...extra,
+    });
+    if (error) throw new CargaError("No se pudo guardar el registro.", 500);
+    let capaCreated = false;
+    if (!allPassed && autoCapa) {
+      const failed = items.filter((i) => !i.ok).map((i) => i.item).join("; ");
+      const { error: capaErr } = await db.from("capas").insert({
+        plant_id: plant.id,
+        checkpoint_id: cp.id,
+        source: "poes_alert",
+        severity: "media",
+        title: `Desvío POES en ${cp.name} (${shift})`,
+        description: `Ítems no conformes: ${failed}.${cuando} ${notes ?? ""}`.trim(),
+        corrective_action: corrective || "Re-limpieza y verificación inmediata",
+        responsible,
+        status: "abierta",
+        reported_by: operatorName,
+        reported_by_operator_id: operatorId,
+        ...capaExtra,
+      });
+      capaCreated = !capaErr;
+    }
+    return { outOfRange: !allPassed, capaCreated };
+  }
+
+  // Reporte de desvío / CAPA
+  const severity = SEVERITIES.includes(l.capaSeverity as CapaSeverity) ? (l.capaSeverity as CapaSeverity) : "media";
+  const { error } = await db.from("capas").insert({
+    plant_id: plant.id,
+    checkpoint_id: cp.id,
+    source: "manual",
+    severity,
+    title: clean(l.capaTitle, 200),
+    description: `${clean(l.capaDescription, 2000)}${cuando}`.trim(),
+    corrective_action: corrective || null,
+    responsible: clean(l.capaResponsible, 120) || responsible,
+    status: "abierta",
+    reported_by: origen.paperOperatorName ? `${origen.paperOperatorName} (planilla) / ${operatorName}` : operatorName,
+    reported_by_operator_id: operatorId,
+    ...capaExtra,
+  });
+  if (error) throw new CargaError("No se pudo guardar el desvío.", 500);
+  return { outOfRange: false, capaCreated: true };
+}
+
+/**
+ * Convierte fecha (YYYY-MM-DD) y hora (HH:MM) escritas en la planilla a ISO, en hora argentina
+ * (UTC-3, sin horario de verano). Rechaza fechas futuras o de más de 1 año atrás.
+ */
+export function fechaPapel(date: unknown, time: unknown): string | null {
+  const d = clean(date, 10);
+  if (!d) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new CargaError(`Fecha inválida: "${d}". Usá el formato AAAA-MM-DD.`);
+  const t = clean(time, 5) || "00:00";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new CargaError(`Hora inválida: "${t}". Usá HH:MM.`);
+  const ms = Date.parse(`${d}T${t}:00-03:00`);
+  if (Number.isNaN(ms)) throw new CargaError(`Fecha inválida: "${d}".`);
+  if (ms > Date.now() + 60 * 60 * 1000) throw new CargaError(`La fecha ${d} ${t} está en el futuro.`);
+  if (ms < Date.now() - 366 * 24 * 60 * 60 * 1000) throw new CargaError(`La fecha ${d} tiene más de un año.`);
+  return new Date(ms).toISOString();
+}

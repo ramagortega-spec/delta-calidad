@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
-import { formatDateAR, formatDateTimeAR } from "@/lib/format";
+import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
 import type { Capa, Checkpoint, PoesLog, TemperatureLog } from "@/lib/types";
 import { usePlant } from "@/components/PlantProvider";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
@@ -40,14 +40,16 @@ export default function AuditReportPage() {
           .select("*")
           .eq("plant_id", currentPlant.id)
           .is("amends_id", null)
-          .gte("recorded_at", sinceIso)
+          // Período según el momento del control: fecha de la planilla si se cargó por foto.
+          .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
         supabase
           .from("poes_logs")
           .select("*")
           .eq("plant_id", currentPlant.id)
           .is("amends_id", null)
-          .gte("recorded_at", sinceIso)
+          // Período según el momento del control: fecha de la planilla si se cargó por foto.
+          .or(`paper_recorded_at.gte.${sinceIso},and(paper_recorded_at.is.null,recorded_at.gte.${sinceIso})`)
           .order("recorded_at", { ascending: false }),
         supabase
           .from("capas")
@@ -64,8 +66,10 @@ export default function AuditReportPage() {
         fetchAmendments<TemperatureLog>(supabase, "temperature_logs", temps.map((t) => t.id)),
         fetchAmendments<PoesLog>(supabase, "poes_logs", poes.map((p) => p.id)),
       ]);
-      setTempLogs(temps);
-      setPoesLogs(poes);
+      const porMomento = (a: TemperatureLog | PoesLog, b: TemperatureLog | PoesLog) =>
+        Date.parse(momentoControl(b)) - Date.parse(momentoControl(a));
+      setTempLogs([...temps].sort(porMomento));
+      setPoesLogs([...poes].sort(porMomento));
       setTempAmend(latestAmendments(tempA));
       setPoesAmend(latestAmendments(poesA));
       setCapas((capaRes.data ?? []) as Capa[]);
@@ -193,7 +197,10 @@ export default function AuditReportPage() {
                       const t = amend ?? orig;
                       return (
                       <tr key={orig.id}>
-                        <td className="whitespace-nowrap p-2">{formatDateTimeAR(orig.recorded_at)}</td>
+                        <td className="whitespace-nowrap p-2">
+                          {formatDateTimeAR(momentoControl(orig))}
+                          {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                        </td>
                         <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                         <td className="whitespace-nowrap p-2">
                           {t.min_allowed}–{t.max_allowed} °C
@@ -213,7 +220,10 @@ export default function AuditReportPage() {
                             <span className="font-semibold text-emerald-700">OK</span>
                           )}
                         </td>
-                        <td className="p-2">{orig.operator_name}</td>
+                        <td className="p-2">
+                          {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </td>
                         <td className="p-2">
                           {t.corrective_action || t.notes || orig.notes || "—"}
                           {amend && (
@@ -261,7 +271,8 @@ export default function AuditReportPage() {
                       return (
                         <tr key={orig.id}>
                           <td className="whitespace-nowrap p-2">
-                            {formatDateTimeAR(orig.recorded_at)}
+                            {formatDateTimeAR(momentoControl(orig))}
+                            {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
                           </td>
                           <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                           <td className="p-2">{p.shift}</td>
@@ -285,7 +296,10 @@ export default function AuditReportPage() {
                               </span>
                             )}
                           </td>
-                          <td className="p-2">{orig.operator_name}</td>
+                          <td className="p-2">
+                          {orig.operator_name}
+                          {orig.paper_operator_name ? ` (planilla: ${orig.paper_operator_name})` : ""}
+                        </td>
                         </tr>
                       );
                     })}
