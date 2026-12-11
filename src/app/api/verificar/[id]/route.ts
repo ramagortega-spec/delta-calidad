@@ -19,7 +19,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .single();
   try {
     const registros = await recolectar(db, doc.plant_id, doc.period_from, doc.period_to, doc.issued_at);
-    const { hash, cantidad } = hashRegistros(registros);
+    // Los documentos emitidos antes del COA no guardan versión: se verifican con la 1.
+    const version = Number((doc.summary as { hashVersion?: number } | null)?.hashVersion ?? 1);
+    const { hash, cantidad } = hashRegistros(registros, version);
     return NextResponse.json({
       kind: doc.kind,
       plant,

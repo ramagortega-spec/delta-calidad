@@ -27,9 +27,21 @@ export async function GET(req: Request) {
     .eq("active", true)
     .single();
   if (!cp) return NextResponse.json({ error: "Punto de control QR no encontrado." }, { status: 404 });
+  // Para recepción: productos con especificación (qué COA exige y con qué límites).
+  let specs: unknown[] = [];
+  if (cp.control_type === "reception") {
+    const { data } = await db
+      .from("material_specs")
+      .select("id, product, supplier, coa_required, parameters")
+      .eq("plant_id", plant.id)
+      .eq("active", true)
+      .order("product");
+    specs = data ?? [];
+  }
   return NextResponse.json({
     plant: { name: plant.name },
     checkpoint: cp,
+    specs,
     fotoHabilitada: cargaFotoHabilitada(),
   });
 }

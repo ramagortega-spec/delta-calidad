@@ -5,6 +5,8 @@ import { FileDown, FileSignature, Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
+import CoaCelda from "@/components/CoaCelda";
+import { coaEstadoTexto, coaFueraTexto, fallasRecepcion } from "@/lib/recepciones";
 import type { Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
 import { VerificacionQR } from "@/components/VerificacionQR";
 import { descargarCsv } from "@/lib/csv";
@@ -173,7 +175,15 @@ export default function AuditReportPage() {
         cpMap.get(r.checkpoint_id) ?? "",
         `${r.product} · ${r.supplier} · lote ${r.lot ?? "-"} · vence ${r.expiry_date ?? "-"}${r.recorded_temp !== null ? ` · ${r.recorded_temp} °C` : ""}`,
         r.accepted ? "Aceptada" : "Rechazada",
-        [!r.transport_ok && "transporte no conforme", !r.packaging_ok && "envase no conforme", !r.label_ok && "rótulo no conforme", r.rejection_reason, r.notes].filter(Boolean).join(" · "),
+        [
+          `COA: ${coaEstadoTexto(r)}${r.coa_sha256 ? ` (SHA-256 ${r.coa_sha256})` : ""}`,
+          coaFueraTexto(r) && `Fuera de especificación: ${coaFueraTexto(r)}`,
+          ...fallasRecepcion(r)
+            .filter((f) => !f.startsWith("COA"))
+            .map((f) => (f === "llegó vencido" ? f : `${f} no conforme`)),
+          r.rejection_reason,
+          r.notes,
+        ].filter(Boolean).join(" · "),
         r.operator_name,
         "",
       ]);
@@ -499,6 +509,7 @@ export default function AuditReportPage() {
                       <th className="p-2">Producto · Proveedor</th>
                       <th className="p-2">Lote · Vence</th>
                       <th className="p-2">Temp.</th>
+                      <th className="p-2">COA</th>
                       <th className="p-2">Verificaciones</th>
                       <th className="p-2">Decisión</th>
                       <th className="p-2">Operario</th>
@@ -506,7 +517,7 @@ export default function AuditReportPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {recepciones.map((r) => {
-                      const fallas = [!r.transport_ok && "transporte", !r.packaging_ok && "envase", !r.label_ok && "rótulo"].filter(Boolean);
+                      const fallas = fallasRecepcion(r);
                       return (
                         <tr key={r.id}>
                           <td className="whitespace-nowrap p-2">{formatDateTimeAR(r.recorded_at)}</td>
@@ -519,6 +530,9 @@ export default function AuditReportPage() {
                           </td>
                           <td className={`whitespace-nowrap p-2 ${r.temp_out_of_range ? "font-bold text-red-700" : ""}`}>
                             {r.recorded_temp !== null ? `${r.recorded_temp} °C` : "—"}
+                          </td>
+                          <td className="p-2">
+                            <CoaCelda r={r} />
                           </td>
                           <td className="p-2">{fallas.length ? <span className="font-semibold text-red-700">No conforme: {fallas.join(", ")}</span> : "Conforme"}</td>
                           <td className="p-2">
@@ -534,7 +548,7 @@ export default function AuditReportPage() {
                     })}
                     {recepciones.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="p-4 text-center text-slate-400">Sin recepciones en el período.</td>
+                        <td colSpan={8} className="p-4 text-center text-slate-400">Sin recepciones en el período.</td>
                       </tr>
                     )}
                   </tbody>

@@ -71,5 +71,15 @@ Desde el tablero, en cada registro de temperatura o POES, "Enmendar" crea un reg
    - Imprimir el cartel nuevo desde `/qr`.
 4. Planta de demo (opcional, para mostrar a clientes): correr `supabase/seed/demo_planta.sql` una sola vez y seguir las instrucciones del encabezado (dar acceso con `add_plant_member` y crear un operario de demo con `create_operator`).
 
+## COAs en la recepción (desde 2026-12-11)
+1. Aplicar `supabase/migrations/20261213_coa.sql` en Supabase ANTES de desplegar (crea `material_specs`, columnas de COA en `reception_logs` y el bucket privado `coas`). Es idempotente.
+2. Desplegar.
+3. Cargar especificaciones en **COAs** (`/especificaciones`, roles `dt` o `dueno`): producto, proveedor (opcional), si exige COA y parámetros con mínimo y/o máximo (humedad, pH, recuentos, etc.).
+4. En la recepción el operario elige el producto, adjunta el COA (foto o PDF, hasta 4 MB; las fotos se achican en el teléfono) y copia los valores. Si falta un COA obligatorio, un valor sale de especificación o el producto llega vencido, se abre un desvío. Sin lectura con IA.
+5. Tablero, carpeta y CSV muestran el estado del COA y el enlace al archivo (link temporal de 2 minutos, solo para miembros de la planta). Cada archivo guarda su SHA-256.
+6. Demo (opcional): `supabase/seed/demo_coa.sql` agrega especificaciones a `demo-pastas`.
+
+Los documentos emitidos desde ahora usan el hash versión 2, que incluye el COA de cada recepción. Los emitidos antes se siguen verificando con la versión 1.
+
 ### Cómo funciona la verificación
 Al emitir un informe o una carpeta, el servidor junta los registros del período que existían en ese instante, calcula un SHA-256 de su contenido (sin el estado de las CAPAs, que cambia) y lo guarda en `issued_documents`. El QR del PDF lleva a `/v/<id>`, que vuelve a juntar lo mismo con el mismo corte y compara. Como los registros son append-only con hora del servidor, el hash solo cambia si alguien altera la base por fuera de Delta.

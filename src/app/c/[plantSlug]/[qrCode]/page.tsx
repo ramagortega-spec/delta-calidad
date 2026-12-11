@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  FileCheck2,
   ArrowLeft,
   Camera,
   CheckCircle2,
@@ -13,7 +14,39 @@ import {
   Thermometer,
   Truck,
 } from "lucide-react";
-import type { CapaSeverity, Checkpoint } from "@/lib/types";
+import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
+
+type SpecOpcion = {
+  id: string;
+  product: string;
+  supplier: string | null;
+  coa_required: boolean;
+  parameters: SpecParameter[];
+};
+
+/** Achica fotos del COA a JPEG de hasta 2000 px; los PDF pasan tal cual. */
+async function comprimirCoa(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const escala = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * escala);
+    canvas.height = Math.round(bmp.height * escala);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
+function rangoTexto(p: SpecParameter) {
+  const u = p.unit ? ` ${p.unit}` : "";
+  if (p.min !== null && p.max !== null) return `${p.min} a ${p.max}${u}`;
+  if (p.min !== null) return `mín. ${p.min}${u}`;
+  return `máx. ${p.max}${u}`;
+}
 
 export default function OperatorQrPage() {
   const params = useParams<{ plantSlug: string; qrCode: string }>();
@@ -57,6 +90,12 @@ export default function OperatorQrPage() {
   const [labelOk, setLabelOk] = useState<boolean | null>(null);
   const [accepted, setAccepted] = useState<boolean | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+  // COA del proveedor
+  const [specs, setSpecs] = useState<SpecOpcion[]>([]);
+  const [specId, setSpecId] = useState("");
+  const [coaFile, setCoaFile] = useState<File | null>(null);
+  const [coaSinArchivo, setCoaSinArchivo] = useState<"falta" | "no_aplica" | null>(null);
+  const [coaValues, setCoaValues] = useState<string[]>([]);
 
   useEffect(() => {
     const loadCheckpoint = async () => {
@@ -74,7 +113,13 @@ export default function OperatorQrPage() {
         )}&t=${encodeURIComponent(qrToken)}`
       );
       const ctx = (await res.json().catch(() => null)) as
-        | { plant?: { name: string }; checkpoint?: Checkpoint; fotoHabilitada?: boolean; error?: string }
+        | {
+            plant?: { name: string };
+            checkpoint?: Checkpoint;
+            specs?: SpecOpcion[];
+            fotoHabilitada?: boolean;
+            error?: string;
+          }
         | null;
       if (!res.ok || !ctx?.plant || !ctx.checkpoint) {
         setError(ctx?.error ?? "No se pudo abrir este punto de control.");
@@ -83,6 +128,7 @@ export default function OperatorQrPage() {
       }
       setPlant(ctx.plant);
       setFotoHabilitada(ctx.fotoHabilitada === true);
+      setSpecs(Array.isArray(ctx.specs) ? ctx.specs : []);
       const cpData = ctx.checkpoint;
 
       const cp = cpData as Checkpoint;
@@ -110,6 +156,26 @@ export default function OperatorQrPage() {
     ((checkpoint.min_temp !== null && parsedTemp < checkpoint.min_temp) ||
       (checkpoint.max_temp !== null && parsedTemp > checkpoint.max_temp));
 
+  const spec = specs.find((s) => s.id === specId) ?? null;
+  const coaChecks = (spec?.parameters ?? []).map((p, i) => {
+    const raw = coaValues[i] ?? "";
+    if (raw.trim() === "") return null;
+    const n = Number(raw.replace(",", "."));
+    if (!Number.isFinite(n)) return false;
+    return (p.min === null || n >= p.min) && (p.max === null || n <= p.max);
+  });
+  const hoyAR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  const vencido = expiryDate !== "" && expiryDate < hoyAR;
+  const coaFueraEspec = coaFile !== null && coaChecks.includes(false);
+
+  const elegirSpec = (id: string) => {
+    setSpecId(id);
+    const s = specs.find((x) => x.id === id);
+    setCoaValues((s?.parameters ?? []).map(() => ""));
+    if (s?.supplier && !supplier.trim()) setSupplier(s.supplier);
+    if (s?.coa_required && coaSinArchivo === "no_aplica") setCoaSinArchivo(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plant || !checkpoint) return;
@@ -126,6 +192,18 @@ export default function OperatorQrPage() {
         setError("Indicá el motivo del rechazo.");
         return;
       }
+      if (!specId && !product.trim()) {
+        setError("Elegí el producto o escribilo.");
+        return;
+      }
+      if (!coaFile && coaSinArchivo === null) {
+        setError("Adjuntá el COA del proveedor o indicá que no lo entregó.");
+        return;
+      }
+      if (coaFile && coaChecks.some((c) => c === null)) {
+        setError("Copiá del certificado todos los valores que pide la especificación.");
+        return;
+      }
     } else if (isTempOutOfRange && !correctiveAction.trim()) {
       setError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
       return;
@@ -136,37 +214,52 @@ export default function OperatorQrPage() {
 
     try {
       // Toda la validación real (firma del QR, PIN, rango) ocurre en el servidor.
-      const res = await fetch("/api/registros", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plantSlug: params.plantSlug,
-          qrCode: params.qrCode,
-          token: qrToken,
-          pin,
-          recordedTemp: parsedTemp,
-          shift,
-          checked: checkpoint.checklist_items.map((_, idx) => Boolean(checkedMap[idx])),
-          sanitizer,
-          capaTitle,
-          capaDescription: capaDesc,
-          capaSeverity,
-          capaResponsible,
-          notes,
-          correctiveAction,
-          autoCreateCapa,
-          supplier,
-          product,
-          lot,
-          expiryDate,
-          quantity,
-          transportOk,
-          packagingOk,
-          labelOk,
-          accepted,
-          rejectionReason,
-        }),
-      });
+      const payload = {
+        plantSlug: params.plantSlug,
+        qrCode: params.qrCode,
+        token: qrToken,
+        pin,
+        recordedTemp: parsedTemp,
+        shift,
+        checked: checkpoint.checklist_items.map((_, idx) => Boolean(checkedMap[idx])),
+        sanitizer,
+        capaTitle,
+        capaDescription: capaDesc,
+        capaSeverity,
+        capaResponsible,
+        notes,
+        correctiveAction,
+        autoCreateCapa,
+        supplier,
+        product,
+        lot,
+        expiryDate,
+        quantity,
+        transportOk,
+        packagingOk,
+        labelOk,
+        accepted,
+        rejectionReason,
+        specId: specId || null,
+        coaStatus: coaFile ? null : coaSinArchivo,
+        coaValues: coaFile ? coaValues : [],
+      };
+      let body: BodyInit;
+      const headers: Record<string, string> = {};
+      if (checkpoint.control_type === "reception" && coaFile) {
+        // Con COA adjunto va como multipart: los datos en "data" y el archivo en "coa".
+        const fd = new FormData();
+        fd.append("data", JSON.stringify(payload));
+        const blob = await comprimirCoa(coaFile);
+        if (blob.size > 4 * 1024 * 1024) throw new Error("El COA es muy pesado (máx. 4 MB). Probá con una foto.");
+        const nombre = blob.type === "application/pdf" ? "coa.pdf" : "coa.jpg";
+        fd.append("coa", blob, nombre);
+        body = fd;
+      } else {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify(payload);
+      }
+      const res = await fetch("/api/registros", { method: "POST", headers, body });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         operatorName?: string;
@@ -514,8 +607,34 @@ export default function OperatorQrPage() {
             {checkpoint.control_type === "reception" && (
               <>
                 <div className="grid grid-cols-1 gap-3">
+                  {specs.length > 0 && (
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-800">Producto *</label>
+                      <select
+                        value={specId}
+                        onChange={(e) => elegirSpec(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                      >
+                        <option value="">Otro (escribirlo)</option>
+                        {specs.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.product}
+                            {s.supplier ? ` · ${s.supplier}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <Campo label="Proveedor *" value={supplier} onChange={setSupplier} placeholder="Ej. Molino San José" required />
-                  <Campo label="Producto *" value={product} onChange={setProduct} placeholder="Ej. Harina 000 x 25 kg" required />
+                  {!specId && (
+                    <Campo
+                      label={specs.length > 0 ? "¿Qué producto?" : "Producto *"}
+                      value={product}
+                      onChange={setProduct}
+                      placeholder="Ej. Harina 000 x 25 kg"
+                      required
+                    />
+                  )}
                   <div className="grid grid-cols-2 gap-3">
                     <Campo label="Lote" value={lot} onChange={setLot} placeholder="Ej. L2411" />
                     <Campo label="Cantidad" value={quantity} onChange={setQuantity} placeholder="Ej. 40 bolsas" />
@@ -549,6 +668,98 @@ export default function OperatorQrPage() {
                     </div>
                   </div>
                 </div>
+                {vencido && (
+                    <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                      El producto llega vencido: quedará registrado y se abrirá un desvío.
+                    </p>
+                  )}
+
+                <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+                  <div className="flex items-center gap-2">
+                    <FileCheck2 className="h-4 w-4 text-slate-600" />
+                    <p className="text-sm font-semibold text-slate-800">
+                      Certificado de análisis (COA){spec?.coa_required ? " *" : ""}
+                    </p>
+                  </div>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-700">
+                    <Camera className="h-4 w-4" />
+                    {coaFile ? `Adjunto: ${coaFile.name}` : "Sacar foto o subir PDF"}
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        setCoaFile(f);
+                        if (f) setCoaSinArchivo(null);
+                      }}
+                    />
+                  </label>
+                  {coaFile && (
+                    <button type="button" onClick={() => setCoaFile(null)} className="text-xs text-slate-500 underline">
+                      Quitar archivo
+                    </button>
+                  )}
+                  {!coaFile && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCoaSinArchivo("falta")}
+                        className={`rounded-xl border px-2 py-2 text-xs font-semibold ${
+                          coaSinArchivo === "falta" ? "border-amber-600 bg-amber-600 text-white" : "border-slate-300 text-slate-700"
+                        }`}
+                      >
+                        El proveedor no lo entregó
+                      </button>
+                      {!spec?.coa_required && (
+                        <button
+                          type="button"
+                          onClick={() => setCoaSinArchivo("no_aplica")}
+                          className={`rounded-xl border px-2 py-2 text-xs font-semibold ${
+                            coaSinArchivo === "no_aplica" ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 text-slate-700"
+                          }`}
+                        >
+                          No corresponde
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {!coaFile && coaSinArchivo === "falta" && spec?.coa_required && (
+                    <p className="text-xs text-amber-800">Este producto exige COA: se abrirá un desvío para que el DT lo revise.</p>
+                  )}
+                  {coaFile && spec && spec.parameters.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs text-slate-500">Copiá los valores del certificado:</p>
+                      {spec.parameters.map((p, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <div className="flex-1">
+                            <p className="text-sm text-slate-800">{p.name}</p>
+                            <p className="text-xs text-slate-500">Especificación: {rangoTexto(p)}</p>
+                          </div>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={coaValues[i] ?? ""}
+                            onChange={(e) => {
+                              const v = [...coaValues];
+                              v[i] = e.target.value;
+                              setCoaValues(v);
+                            }}
+                            className={`w-24 rounded-xl border px-2 py-2 text-right text-sm ${
+                              coaChecks[i] === false ? "border-red-400 bg-red-50" : "border-slate-300"
+                            }`}
+                          />
+                        </div>
+                      ))}
+                      {coaFueraEspec && (
+                        <p className="text-xs font-semibold text-red-700">
+                          Hay valores fuera de especificación: se abrirá un desvío.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-2">
                   <SiNo label="Transporte limpio y a temperatura" value={transportOk} onChange={setTransportOk} />
                   <SiNo label="Envases íntegros, sin roturas ni humedad" value={packagingOk} onChange={setPackagingOk} />
@@ -586,7 +797,8 @@ export default function OperatorQrPage() {
                       className="mt-2 w-full rounded-xl border border-red-300 px-3 py-2.5 text-sm"
                     />
                   )}
-                  {(isTempOutOfRange || [transportOk, packagingOk, labelOk].includes(false)) && accepted !== false && (
+                  {(isTempOutOfRange || [transportOk, packagingOk, labelOk].includes(false) || vencido || coaFueraEspec) &&
+                    accepted !== false && (
                     <p className="mt-2 text-xs text-amber-800">
                       Hay verificaciones no conformes: se abrirá un desvío para que el DT lo revise.
                     </p>

@@ -23,6 +23,8 @@ import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 import { formatDateTimeAR, isToday, momentoControl } from "@/lib/format";
 import { PERIOD_LABEL, estadoPunto } from "@/lib/agenda";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
+import CoaCelda from "@/components/CoaCelda";
+import { fallasRecepcion } from "@/lib/recepciones";
 import type {
   Capa,
   CapaStatus,
@@ -622,6 +624,7 @@ export default function DashboardPage() {
                       <th className="py-2 pr-4">Proveedor / Producto</th>
                       <th className="py-2 pr-4">Lote · Vence</th>
                       <th className="py-2 pr-4">Temp.</th>
+                      <th className="py-2 pr-4">COA</th>
                       <th className="py-2 pr-4">Verificaciones</th>
                       <th className="py-2 pr-4">Decisión</th>
                       <th className="py-2">Operario</th>
@@ -629,7 +632,7 @@ export default function DashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {recepciones.map((r) => {
-                      const fallas = [!r.transport_ok && "transporte", !r.packaging_ok && "envase", !r.label_ok && "rótulo"].filter(Boolean);
+                      const fallas = fallasRecepcion(r);
                       return (
                         <tr key={r.id}>
                           <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">{formatDateTimeAR(r.recorded_at)}</td>
@@ -642,6 +645,9 @@ export default function DashboardPage() {
                           </td>
                           <td className={`whitespace-nowrap py-2.5 pr-4 ${r.temp_out_of_range ? "font-semibold text-red-700" : ""}`}>
                             {r.recorded_temp !== null ? `${r.recorded_temp} °C` : "—"}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <CoaCelda r={r} />
                           </td>
                           <td className="py-2.5 pr-4 text-xs">
                             {fallas.length === 0 ? (
@@ -665,7 +671,7 @@ export default function DashboardPage() {
                     })}
                     {recepciones.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-sm text-slate-400">
+                        <td colSpan={8} className="py-6 text-center text-sm text-slate-400">
                           Sin recepciones registradas. Creá un punto de control de recepción y pegá su QR en el sector de ingreso.
                         </td>
                       </tr>

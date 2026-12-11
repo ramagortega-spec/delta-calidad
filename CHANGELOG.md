@@ -55,3 +55,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Nueva variable de servidor: `ANTHROPIC_API_KEY`. Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
 - **[Claude]** Carga por foto apagada por defecto (decisión de Ramiro: carga diaria solo por QR + PIN; la foto queda para contingencia). Se activa con `CARGA_FOTO_HABILITADA=true`; sin eso el botón no aparece y `/api/planillas/*` responde 403. `ANTHROPIC_API_KEY` deja de ser necesaria para desplegar.
 - **[Claude]** `/qr`: si un punto de control no tiene token firmado no se genera el QR ni el botón "Abrir formulario" (se muestra "QR sin firmar: no imprimir"), y se avisa si `/api/qr-tokens` responde sin tokens. Se publica junto con los fixes de Antigravity (`?t=` en "Abrir formulario" y aviso de error).
+
+## 2026-12-11 (COAs en recepción)
+- **[Claude]** Recepciones orientadas a COAs (pedido de Ramiro: "me parece mejor que sea de coas"):
+  - Migración `supabase/migrations/20261213_coa.sql` (idempotente): tabla `material_specs` (especificación por producto con parámetros y límites, si exige COA; no se borra, se desactiva); columnas en `reception_logs` (`spec_id`, `coa_status` adjunto/falta/no_aplica, `coa_path`, `coa_sha256`, `coa_media_type`, `coa_values` con copia de los límites usados, `coa_out_of_spec`, `expired_on_arrival`); bucket privado `coas`. Las recepciones existentes quedan en `no_aplica`.
+  - Pantalla **COAs** (`/especificaciones`) para que el DT o el dueño carguen especificaciones.
+  - Formulario de recepción: elegir producto de la lista (o escribir otro), adjuntar COA (foto o PDF, máx. 4 MB), "el proveedor no lo entregó" o "no corresponde", y valores del certificado contra la especificación. Desvío automático si falta un COA obligatorio, hay valores fuera de especificación o el producto llega vencido. Sin IA.
+  - `GET /api/coa/[id]`: link firmado de 2 minutos al archivo, solo para miembros de la planta.
+  - Tablero, carpeta, CSV e informe muestran el estado del COA. Hash de documentos versión 2 (incluye COA); los emitidos antes se verifican con la versión 1.
+  - Seed opcional `supabase/seed/demo_coa.sql` con especificaciones para `demo-pastas`.
