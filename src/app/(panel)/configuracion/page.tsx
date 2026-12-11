@@ -3,6 +3,7 @@
 // Ajustes de la planta: puntos de control y operarios, sin tocar SQL.
 // El tipo de control y el código del QR quedan fijos al crear el punto (los registros y los
 // carteles dependen de ellos). Nada se borra: se desactiva.
+import { CopiasSemanales } from "@/components/CopiasSemanales";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Building2, Download, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
@@ -150,6 +151,28 @@ export default function ConfiguracionPage() {
     }
     setAviso(form.id ? "Punto de control actualizado." : `Punto creado. Imprimí su cartel desde QR (código ${j.qr_code}).`);
     setForm(null);
+    cargar();
+  };
+
+  const reemplazarCartel = async (cp: Checkpoint) => {
+    if (!plant) return;
+    const ok = window.confirm(
+      `¿Reemplazar el cartel de "${cp.name}"? El cartel impreso actual deja de servir y vas a tener que imprimir y pegar el nuevo. Los demás carteles siguen igual y los registros no se tocan.`
+    );
+    if (!ok) return;
+    setError(null);
+    setAviso(null);
+    const r = await fetch("/api/configuracion/puntos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, id: cp.id, accion: "nuevo_qr" }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo reemplazar el cartel");
+      return;
+    }
+    setAviso(`Cartel de "${cp.name}" reemplazado. Imprimí el nuevo desde QR (código ${j.qr_code}) y retirá el viejo.`);
     cargar();
   };
 
@@ -568,15 +591,25 @@ export default function ConfiguracionPage() {
                     <td className="px-4 py-2.5 font-mono text-xs">{cp.qr_code}</td>
                     <td className="px-4 py-2.5 text-right">
                       {canWrite && (
-                        <button
-                          onClick={() => {
-                            setAviso(null);
-                            editar(cp);
-                          }}
-                          className="text-xs font-semibold text-emerald-700 hover:underline"
-                        >
-                          Editar
-                        </button>
+                        <span className="inline-flex flex-col items-end gap-1">
+                          <button
+                            onClick={() => {
+                              setAviso(null);
+                              editar(cp);
+                            }}
+                            className="text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            Editar
+                          </button>
+                          {cp.active && (
+                            <button
+                              onClick={() => reemplazarCartel(cp)}
+                              className="whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline"
+                            >
+                              Reemplazar cartel
+                            </button>
+                          )}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -596,7 +629,8 @@ export default function ConfiguracionPage() {
             <Link href="/qr" className="font-semibold text-emerald-700 hover:underline">
               QR
             </Link>
-            . Cambiar el nombre o el rango no obliga a reimprimir.
+            . Cambiar el nombre o el rango no obliga a reimprimir. Si un cartel se perdió o alguien se lo llevó, usá
+            &quot;Reemplazar cartel&quot;: el viejo deja de servir y los demás siguen igual.
           </p>
         </section>
 
@@ -894,6 +928,7 @@ export default function ConfiguracionPage() {
             >
               <Download className="h-4 w-4" /> Descargar exportación
             </a>
+            <CopiasSemanales plantId={plant.id} />
           </section>
         )}
       </main>

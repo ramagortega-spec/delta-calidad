@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
+import { cartelReemplazado, MENSAJE_CARTEL_REEMPLAZADO } from "@/lib/puntos";
 import { cargaFotoHabilitada, coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
 import { coasPreviosPendientes, type CoaPrevio } from "@/lib/proveedores";
 
@@ -27,6 +28,9 @@ export async function GET(req: Request) {
     .eq("qr_code", qrCode)
     .eq("active", true)
     .single();
+  if (!cp && (await cartelReemplazado(db, plant.id, qrCode))) {
+    return NextResponse.json({ error: MENSAJE_CARTEL_REEMPLAZADO }, { status: 410 });
+  }
   if (!cp) return NextResponse.json({ error: "Este punto de control fue dado de baja o cambió de código. Avisale al encargado de calidad para que retire o cambie el cartel." }, { status: 404 });
   // Para recepción: productos con especificación (qué COA exige y con qué límites).
   let specs: unknown[] = [];

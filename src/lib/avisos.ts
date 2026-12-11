@@ -4,13 +4,22 @@
 // - Recordatorio: una vez por día (cron) se avisa qué falta cargar en el período en curso.
 // Cada aviso queda en avisos_enviados, una fila por destinatario y canal encendido, con su
 // estado; la clave única (tipo, referencia, destinatario, canal) impide mandarlo dos veces.
+// - CAPAs vencidas: el día después de que vence una y los lunes mientras sigan abiertas, a los que
+//   reciben el recordatorio y al responsable de cada CAPA si figura como destinatario.
 // Si el envío falla, el cron lo reintenta. Un canal apagado no encola nada.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { diaAR, estadoPunto } from "@/lib/agenda";
 import { conMeta } from "@/lib/puntos";
-import { listaFaltantes, textoCorreo, tocaRecordar } from "@/lib/avisos-texto";
+import {
+  esResponsable,
+  listaCapas,
+  listaFaltantes,
+  textoCorreo,
+  tocaAvisarCapas,
+  tocaRecordar,
+} from "@/lib/avisos-texto";
 import { correoHabilitado, enviarCorreo } from "@/lib/correo";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import { ordenPuntos } from "@/lib/format";
@@ -53,7 +62,7 @@ interface FilaAviso {
   plant_id: string;
   destinatario_id: string;
   canal: Canal;
-  kind: "desvio" | "recordatorio";
+  kind: "desvio" | "recordatorio" | "capas_vencidas";
   ref: string;
   destino: string;
   template: string;
@@ -181,6 +190,56 @@ export async function encolarRecordatorios(db: SupabaseClient, ahora: Date = new
   return insertar(db, filas);
 }
 
+/**
+ * Arma y encola el aviso de CAPAs vencidas (fecha límite pasada y sin cerrar). Lo reciben los
+ * destinatarios con recordatorio (todas las de su planta) y, si tiene los desvíos encendidos, el
+ * responsable de cada CAPA (solo las suyas). Sin la migración 20261220 no encola nada.
+ */
+export async function encolarCapasVencidas(db: SupabaseClient, ahora: Date = new Date()): Promise<string[]> {
+  const hoy = diaAR(ahora);
+  const { data: destData } = await db.from("avisos_destinatarios").select("*").eq("active", true);
+  const dest = ((destData ?? []) as Destinatario[]).filter((d) => d.recordatorio || d.desvios);
+  const plantIds = [...new Set(dest.map((d) => d.plant_id))];
+  if (plantIds.length === 0) return [];
+  const [{ data: plants }, { data: capasData }] = await Promise.all([
+    db.from("plants").select("id, name").in("id", plantIds),
+    db
+      .from("capas")
+      .select("id, plant_id, title, responsible, due_date")
+      .in("plant_id", plantIds)
+      .neq("status", "cerrada")
+      .lt("due_date", hoy)
+      .order("due_date"),
+  ]);
+  const capas = (capasData ?? []) as { id: string; plant_id: string; title: string; responsible: string; due_date: string }[];
+  const plantillaWa = PLANTILLAS.capas();
+  const filas: FilaAviso[] = [];
+  for (const plantId of plantIds) {
+    const vencidas = capas.filter((c) => c.plant_id === plantId);
+    if (!tocaAvisarCapas(vencidas.map((c) => c.due_date), hoy)) continue;
+    const plantName = (plants ?? []).find((p) => p.id === plantId)?.name ?? "la planta";
+    for (const d of dest.filter((x) => x.plant_id === plantId)) {
+      const suyas = d.recordatorio ? vencidas : vencidas.filter((c) => esResponsable(d.name, c.responsible));
+      if (suyas.length === 0) continue;
+      const params = [plantName, listaCapas(suyas)];
+      for (const { canal, destino } of porCanal(d)) {
+        if (canal === "whatsapp" && !plantillaWa) continue;
+        filas.push({
+          plant_id: plantId,
+          destinatario_id: d.id,
+          canal,
+          kind: "capas_vencidas",
+          ref: `capas-${hoy}`,
+          destino,
+          template: canal === "whatsapp" ? plantillaWa! : "capas_vencidas",
+          params,
+        });
+      }
+    }
+  }
+  return insertar(db, filas);
+}
+
 /** Los canales encendidos por los que este destinatario puede recibir, con su destino. */
 export function porCanal(
   d: Pick<Destinatario, "email" | "phone">,
@@ -242,7 +301,7 @@ export async function despachar(
 /** Envía un aviso por su canal. */
 export async function enviarAviso(a: {
   canal: Canal;
-  kind: "desvio" | "recordatorio";
+  kind: "desvio" | "recordatorio" | "capas_vencidas";
   destino: string;
   template: string;
   params: string[];

@@ -123,3 +123,31 @@ export async function subirCola(): Promise<{ subidos: number; quedan: number }> 
   }
   return { subidos, quedan: leerCola().length };
 }
+
+const CLAVE_INFORME = "delta.cola-informe";
+
+/**
+ * Le cuenta al servidor cuántos registros esperan en este teléfono para esta planta, así el DT lo
+ * ve en el tablero (por ejemplo, registros rechazados que esperan el PIN). Solo se manda si cambió
+ * algo o pasaron 6 horas. Sin señal falla en silencio y se reintenta la próxima vez.
+ */
+export async function informarCola(ctx: { plantSlug: string; qrCode: string; token: string }): Promise<void> {
+  if (typeof window === "undefined" || !ctx.token) return;
+  const deEstaPlanta = leerCola().filter((p) => p.payload.plantSlug === ctx.plantSlug);
+  const pendientes = deEstaPlanta.filter((p) => !p.error).length;
+  const rechazados = deEstaPlanta.length - pendientes;
+  const masViejo = deEstaPlanta.map((p) => p.horaTelefono).sort()[0] ?? null;
+  const firma = `${ctx.plantSlug}|${pendientes}|${rechazados}|${masViejo ?? ""}`;
+  try {
+    const previo = JSON.parse(localStorage.getItem(CLAVE_INFORME) ?? "{}") as { firma?: string; cuando?: number };
+    if (previo.firma === firma && Date.now() - (previo.cuando ?? 0) < 6 * 60 * 60 * 1000) return;
+    const res = await fetch("/api/cola-estado", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...ctx, dispositivo: idDispositivo(), pendientes, rechazados, masViejo }),
+    });
+    if (res.ok) localStorage.setItem(CLAVE_INFORME, JSON.stringify({ firma, cuando: Date.now() }));
+  } catch {
+    // Sin señal o sin almacenamiento: no pasa nada, se informa la próxima vez.
+  }
+}

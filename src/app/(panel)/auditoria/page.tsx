@@ -10,6 +10,15 @@ import { coaEstadoTexto, coaFueraTexto, fallasRecepcion } from "@/lib/recepcione
 import type { BpmLog, Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
 import { BPM } from "@/lib/bpm";
 import { TablaBpm } from "@/components/TablaBpm";
+import { ListaCorrecciones } from "@/components/CorreccionForm";
+import {
+  cambiosTexto,
+  estaAnulado,
+  porRegistro,
+  recepcionVigente,
+  traerCorrecciones,
+  type Correccion,
+} from "@/lib/correcciones";
 import { LinksInspeccion } from "@/components/LinksInspeccion";
 import { VerificacionQR } from "@/components/VerificacionQR";
 import { descargarCsv } from "@/lib/csv";
@@ -28,6 +37,7 @@ export default function AuditReportPage() {
   const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
   const [actividades, setActividades] = useState<DtActivity[]>([]);
   const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
+  const [correcciones, setCorrecciones] = useState<Map<string, Correccion[]>>(new Map());
   const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
   const [doc, setDoc] = useState<IssuedDocument | null>(null);
   const [emitiendo, setEmitiendo] = useState(false);
@@ -98,7 +108,18 @@ export default function AuditReportPage() {
       setRango({ desde: sinceIso, hasta: hastaIso });
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setActividades(actRes.error ? [] : ((actRes.data ?? []) as DtActivity[]));
-      setBpmLogs(bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]));
+      const bpms = bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]);
+      setBpmLogs(bpms);
+      try {
+        const recs = recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]);
+        const [cr, cb] = await Promise.all([
+          traerCorrecciones(supabase, "reception_logs", recs.map((x) => x.id)),
+          traerCorrecciones(supabase, "bpm_logs", bpms.map((x) => x.id)),
+        ]);
+        setCorrecciones(porRegistro([...cr, ...cb]));
+      } catch {
+        setCorrecciones(new Map());
+      }
 
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
       const temps = (tempRes.data ?? []) as TemperatureLog[];
@@ -123,10 +144,16 @@ export default function AuditReportPage() {
   const cpMap = useMemo(() => new Map(checkpoints.map((c) => [c.id, c.name])), [checkpoints]);
   const cpPorId = useMemo(() => new Map(checkpoints.map((c) => [c.id, c])), [checkpoints]);
   const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
-  const amendCount = tempAmend.size + poesAmend.size;
+  const amendCount = tempAmend.size + poesAmend.size + correcciones.size;
+  const correccionesCsv = (id: string) =>
+    (correcciones.get(id) ?? [])
+      .map((c) => `${formatDateTimeAR(c.created_at)} ${c.anula ? "ANULADO" : cambiosTexto(c)}: ${c.reason} (${c.created_by_name})`)
+      .join(" | ");
   const openCapasCount = capas.filter((c) => c.status !== "cerrada").length;
   const generatedAt = formatDateTimeAR(doc?.issued_at ?? new Date().toISOString());
-  const rechazadas = recepciones.filter((r) => !r.accepted).length;
+  const rechazadas = recepciones.filter(
+    (r) => !recepcionVigente(r, correcciones.get(r.id)).accepted && !estaAnulado(correcciones.get(r.id))
+  ).length;
 
   const emitir = async () => {
     if (!plant || !rango) return;
@@ -180,13 +207,14 @@ export default function AuditReportPage() {
         a ? `${formatDateTimeAR(a.recorded_at)} ${a.amendment_reason ?? ""}` : "",
       ]);
     }
-    for (const r of recepciones) {
+    for (const orig of recepciones) {
+      const r = recepcionVigente(orig, correcciones.get(orig.id));
       filas.push([
         "Recepción",
         formatDateTimeAR(r.recorded_at),
         cpMap.get(r.checkpoint_id) ?? "",
         `${r.product} · ${r.supplier} · lote ${r.lot ?? "-"} · vence ${r.expiry_date ?? "-"}${r.recorded_temp !== null ? ` · ${r.recorded_temp} °C` : ""}`,
-        r.accepted ? "Aceptada" : "Rechazada",
+        estaAnulado(correcciones.get(orig.id)) ? "Anulada" : r.accepted ? "Aceptada" : "Rechazada",
         [
           `COA: ${coaEstadoTexto(r)}${r.coa_sha256 ? ` (SHA-256 ${r.coa_sha256})` : ""}`,
           coaFueraTexto(r) && `Fuera de especificación: ${coaFueraTexto(r)}`,
@@ -197,7 +225,7 @@ export default function AuditReportPage() {
           r.notes,
         ].filter(Boolean).join(" · "),
         r.operator_name,
-        "",
+        correccionesCsv(orig.id),
       ]);
     }
     for (const c of capas) {
@@ -218,14 +246,14 @@ export default function AuditReportPage() {
         formatDateTimeAR(b.recorded_at),
         cpMap.get(b.checkpoint_id) ?? "",
         b.resumen,
-        b.conforme ? "Conforme" : "No conforme",
+        estaAnulado(correcciones.get(b.id)) ? "Anulado" : b.conforme ? "Conforme" : "No conforme",
         [
           b.fallas.length ? `No conforme: ${b.fallas.join("; ")}` : "",
           b.firmas?.length ? `Asistentes: ${b.firmas.map((f) => f.name).join(", ")}` : "",
           b.notes,
         ].filter(Boolean).join(" · "),
         b.operator_name,
-        "",
+        correccionesCsv(b.id),
       ]);
     }
     for (const a of actividades) {
@@ -568,10 +596,13 @@ export default function AuditReportPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {recepciones.map((r) => {
+                    {recepciones.map((orig) => {
+                      const cs = correcciones.get(orig.id);
+                      const anulado = estaAnulado(cs);
+                      const r = recepcionVigente(orig, cs);
                       const fallas = fallasRecepcion(r);
                       return (
-                        <tr key={r.id}>
+                        <tr key={orig.id} className={anulado ? "bg-slate-50 text-slate-500" : ""}>
                           <td className="whitespace-nowrap p-2">{formatDateTimeAR(r.recorded_at)}</td>
                           <td className="p-2">
                             <span className="font-medium">{r.product}</span> · {r.supplier}
@@ -588,13 +619,18 @@ export default function AuditReportPage() {
                           </td>
                           <td className="p-2">{fallas.length ? <span className="font-semibold text-red-700">No conforme: {fallas.join(", ")}</span> : "Conforme"}</td>
                           <td className="p-2">
-                            {r.accepted ? (
+                            {anulado ? (
+                              <span className="font-semibold text-slate-600">ANULADA</span>
+                            ) : r.accepted ? (
                               <span className="font-semibold text-emerald-700">ACEPTADA</span>
                             ) : (
                               <span className="font-bold text-red-700">RECHAZADA{r.rejection_reason ? `: ${r.rejection_reason}` : ""}</span>
                             )}
                           </td>
-                          <td className="p-2">{r.operator_name}</td>
+                          <td className="p-2">
+                            {r.operator_name}
+                            <ListaCorrecciones lista={cs} />
+                          </td>
                         </tr>
                       );
                     })}
@@ -692,7 +728,7 @@ export default function AuditReportPage() {
                   6. Otros registros BPM
                   <span className="ml-2 text-xs font-normal text-slate-500">Res. GMC 80/96</span>
                 </h2>
-                <TablaBpm logs={bpmLogs} puntos={cpPorId} detalle />
+                <TablaBpm logs={bpmLogs} puntos={cpPorId} detalle correcciones={correcciones} />
               </section>
 
               {/* Bloque de firmas */}

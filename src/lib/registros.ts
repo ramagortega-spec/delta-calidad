@@ -1,6 +1,7 @@
 // Lógica compartida de carga de registros (QR manual y foto de planilla). Solo servidor.
 // Un único lugar decide: quién firma (QR + PIN), qué es fuera de rango (datos del punto de
 // control, nunca del cliente) y cuándo se abre una CAPA de alerta.
+import { cartelReemplazado, MENSAJE_CARTEL_REEMPLAZADO } from "@/lib/puntos";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyQr } from "@/lib/qr-token";
 import { createHash, randomUUID } from "node:crypto";
@@ -59,6 +60,7 @@ export async function autenticar(
     .eq("active", true)
     .single();
   if (!cpData) {
+    if (await cartelReemplazado(db, plant.id, qrCode)) throw new CargaError(MENSAJE_CARTEL_REEMPLAZADO, 410);
     throw new CargaError(
       "Este punto de control fue dado de baja o cambió de código. Avisale al encargado de calidad para que retire o cambie el cartel.",
       404

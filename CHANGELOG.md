@@ -145,3 +145,13 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Ajustes > Operarios: "Cambiar PIN".
   - Pantalla del operario: reintento con PIN de registros sin señal rechazados, sin "Ver tablero" para operarios, aviso de temperatura sospechosa y mensajes de error más claros.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (mejora continua)
+- **[Claude]** Segunda tanda de mejoras de uso diario (depende de la tanda "problemas de uso diario"):
+  - Migración `supabase/migrations/20261220_mejoras_continuas.sql` (idempotente): tabla `record_corrections` (correcciones y anulaciones de recepciones y BPM, solo agregar, hora del servidor, valida que el registro sea de la misma planta), tipo de aviso `capas_vencidas`, `checkpoints.qr_anteriores`, tabla `colas_telefonos` y bucket privado `respaldos`. Probada dos veces seguidas en Postgres 16 local.
+  - Corregir o anular recepciones y registros BPM con motivo y firma; el tablero, la carpeta, el CSV, el enlace del inspector, "Qué falta" y los documentos usan el valor vigente. Hash de documentos versión 4.
+  - Aviso de CAPAs vencidas en el cron diario (al día siguiente del vencimiento y los lunes); WhatsApp con `WHATSAPP_PLANTILLA_CAPAS`.
+  - "Reemplazar cartel" en Ajustes > Puntos: código nuevo, el viejo responde 410 con un mensaje claro.
+  - Tarjeta de registros pendientes en los teléfonos (`POST /api/cola-estado`, guarda una huella del teléfono, no el id); reintento cada minuto y al volver a la pantalla.
+  - Copia semanal automática (`RESPALDO_SEMANAL=true`), lista y descarga en Ajustes (`GET /api/respaldos`). La exportación pasa a `src/lib/exportar.ts`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

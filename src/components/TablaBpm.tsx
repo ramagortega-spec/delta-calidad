@@ -1,6 +1,9 @@
 // Tabla de registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets).
 // La usan el tablero, la carpeta de auditoría y el link del inspector.
+import type { ReactNode } from "react";
 import { BPM } from "@/lib/bpm";
+import { estaAnulado, type Correccion } from "@/lib/correcciones";
+import { ListaCorrecciones } from "@/components/CorreccionForm";
 import { formatDateTimeAR } from "@/lib/format";
 import type { BpmLog, Checkpoint } from "@/lib/types";
 
@@ -9,12 +12,18 @@ export function TablaBpm({
   puntos,
   vacio = "Sin registros BPM en este período.",
   detalle = false,
+  correcciones,
+  accion,
 }: {
   logs: BpmLog[];
   puntos: Map<string, Pick<Checkpoint, "name">>;
   vacio?: string;
   /** Muestra todos los campos de cada registro (carpeta e inspector). */
   detalle?: boolean;
+  /** Correcciones de cada registro (id → lista), si las hay. */
+  correcciones?: Map<string, Correccion[]>;
+  /** Botón o formulario extra debajo de cada registro (tablero: "Corregir"). */
+  accion?: (l: BpmLog) => ReactNode;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -31,8 +40,10 @@ export function TablaBpm({
         <tbody className="divide-y divide-slate-100">
           {logs.map((l) => {
             const def = BPM[l.control_type];
+            const cs = correcciones?.get(l.id);
+            const anulado = estaAnulado(cs);
             return (
-              <tr key={l.id} className="align-top">
+              <tr key={l.id} className={`align-top ${anulado ? "bg-slate-50 text-slate-500" : ""}`}>
                 <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">{formatDateTimeAR(l.recorded_at)}</td>
                 <td className="py-2.5 pr-4">
                   <span className="font-medium text-slate-900">{def?.nombre ?? l.control_type}</span>
@@ -59,9 +70,13 @@ export function TablaBpm({
                     </span>
                   )}
                   {l.notes && <span className="mt-1 block text-slate-500">Obs.: {l.notes}</span>}
+                  <ListaCorrecciones lista={cs} />
+                  {accion?.(l)}
                 </td>
                 <td className="py-2.5 pr-4 text-xs">
-                  {l.conforme ? (
+                  {anulado ? (
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 font-semibold text-slate-700">Anulado</span>
+                  ) : l.conforme ? (
                     <span className="text-emerald-700">Conforme</span>
                   ) : (
                     <span className="font-medium text-red-700">No conforme: {l.fallas.join("; ")}</span>

@@ -24,6 +24,7 @@ import {
   encolar,
   esErrorDeRed,
   idDispositivo,
+  informarCola,
   leerCola,
   reintentarConPin,
   subirCola,
@@ -124,11 +125,30 @@ export default function OperatorQrPage() {
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-    const subir = () => subirCola().finally(() => setCola(leerCola()));
+    const ctx = { plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken ?? "" };
+    const subir = () =>
+      subirCola().finally(() => {
+        setCola(leerCola());
+        void informarCola(ctx);
+      });
+    // Además de al volver la señal: al volver a la pantalla y cada minuto mientras haya algo
+    // esperando (la señal a veces vuelve sin que el teléfono avise "online").
+    const alVolver = () => {
+      if (document.visibilityState === "visible") subir();
+    };
+    const cadaMinuto = window.setInterval(() => {
+      if (leerCola().some((p) => !p.error)) subir();
+    }, 60_000);
     setCola(leerCola());
     subir();
     window.addEventListener("online", subir);
-    return () => window.removeEventListener("online", subir);
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      window.removeEventListener("online", subir);
+      document.removeEventListener("visibilitychange", alVolver);
+      window.clearInterval(cadaMinuto);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -370,6 +390,7 @@ export default function OperatorQrPage() {
         }
         const { envioId, ...resto } = payload;
         encolar({ envioId, horaTelefono: new Date().toISOString(), etiqueta: checkpoint.name, payload: resto });
+        void informarCola({ plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken ?? "" });
         setCola(leerCola());
         setPin("");
         setSavedBy(null);

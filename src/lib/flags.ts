@@ -40,3 +40,8 @@ export function sensoresHabilitados(): boolean {
 export function coaIaHabilitada(): boolean {
   return envFlag("COA_IA_HABILITADA") && Boolean(process.env.ANTHROPIC_API_KEY);
 }
+
+/** Copia semanal automática de cada planta al bucket privado "respaldos" (RESPALDO_SEMANAL=true). */
+export function respaldoSemanalHabilitado(): boolean {
+  return envFlag("RESPALDO_SEMANAL");
+}

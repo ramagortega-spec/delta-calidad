@@ -53,3 +53,29 @@ export function conMeta(tipo: ControlType): boolean {
 
 /** Orden de pantalla de los tipos. */
 export const ORDEN_TIPO: Record<string, number> = Object.fromEntries(TIPOS.map((t, i) => [t, i]));
+
+/** Mensaje para quien escanea un cartel que el DT reemplazó por uno nuevo. */
+export const MENSAJE_CARTEL_REEMPLAZADO =
+  "Este cartel fue reemplazado por uno nuevo. Escaneá el cartel nuevo del mismo lugar y cargá el registro de nuevo.";
+
+/** ¿El código es de un cartel anulado (reemplazado)? Sin la migración 20261220: false. */
+export async function cartelReemplazado(
+  db: import("@supabase/supabase-js").SupabaseClient,
+  plantId: string,
+  qrCode: string
+): Promise<boolean> {
+  const { data, error } = await db
+    .from("checkpoints")
+    .select("id")
+    .eq("plant_id", plantId)
+    .contains("qr_anteriores", [qrCode])
+    .limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
+/** Código nuevo para reimprimir un cartel: el de siempre con 4 letras al azar ("TEMP-CAMARA-1-K7QD"). */
+export function codigoQrNuevo(tipo: ControlType, nombre: string): string {
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const azar = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => letras[b % letras.length]).join("");
+  return `${codigoQr(tipo, nombre)}-${azar}`;
+}

@@ -20,8 +20,10 @@ export function tocaRecordar(cp: Pick<Checkpoint, "frequency">, ahora: Date): bo
 }
 
 /** "Cámara 1 (2 registros), POES depósito (1 registro) y 3 más". Máximo ~280 caracteres. */
-export function listaFaltantes(items: { cp: Pick<Checkpoint, "name">; faltan: number }[]): string {
-  const partes = items.map((x) => `${x.cp.name} (${x.faltan} ${x.faltan === 1 ? "registro" : "registros"})`);
+export function listaFaltantes(items: { cp: Pick<Checkpoint, "name">; faltan: number }[], soloNombre = false): string {
+  const partes = items.map((x) =>
+    soloNombre ? x.cp.name : `${x.cp.name} (${x.faltan} ${x.faltan === 1 ? "registro" : "registros"})`
+  );
   const out: string[] = [];
   let largo = 0;
   for (const p of partes) {
@@ -30,11 +32,52 @@ export function listaFaltantes(items: { cp: Pick<Checkpoint, "name">; faltan: nu
     largo += p.length + 2;
   }
   const resto = partes.length - out.length;
-  if (resto > 0) return `${out.join(", ")} y ${resto} ${resto === 1 ? "punto más" : "puntos más"}`;
+  if (resto > 0) {
+    const mas = soloNombre ? (resto === 1 ? "1 más" : `${resto} más`) : resto === 1 ? "punto más" : "puntos más";
+    return soloNombre ? `${out.join(", ")} y ${mas}` : `${out.join(", ")} y ${resto} ${mas}`;
+  }
   if (out.length === 1) return out[0];
   return `${out.slice(0, -1).join(", ")} y ${out[out.length - 1]}`;
 }
 
+/** Nombre para comparar: minúsculas, sin acentos ni espacios de más. */
+export function normalizarNombre(s: string | null | undefined): string {
+  return (s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * ¿El destinatario es el responsable de la CAPA? El responsable es texto libre ("Juan Pérez",
+ * "Juan"), así que alcanza con que un nombre contenga al otro (al menos 4 letras).
+ */
+export function esResponsable(destinatario: string, responsable: string): boolean {
+  const a = normalizarNombre(destinatario);
+  const b = normalizarNombre(responsable);
+  if (a.length < 4 || b.length < 4) return a !== "" && a === b;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+/**
+ * ¿Toca avisar hoy de las CAPAs vencidas? El día después de que vence alguna (para no esperar) y
+ * todos los lunes mientras sigan vencidas (para no mandar lo mismo todos los días).
+ */
+export function tocaAvisarCapas(vencimientos: string[], hoy: string): boolean {
+  const ayer = new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const lunes = new Date(`${hoy}T00:00:00Z`).getUTCDay() === 1;
+  return vencimientos.some((d) => d < hoy) && (lunes || vencimientos.includes(ayer));
+}
+
+/** "Temperatura cámara 2 (resp. Juan, venció el 05/12) y 2 más". Máximo ~280 caracteres. */
+export function listaCapas(capas: { title: string; responsible: string; due_date: string }[]): string {
+  const partes = capas.map(
+    (c) => `${c.title.slice(0, 80)} (resp. ${c.responsible.slice(0, 40)}, venció el ${c.due_date.slice(8, 10)}/${c.due_date.slice(5, 7)})`
+  );
+  return listaFaltantes(partes.map((p) => ({ cp: { name: p }, faltan: 0 })), true);
+}
 
 function escaparHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -53,13 +96,13 @@ export function urlDelta(): string | null {
  * de WhatsApp: desvío [planta, severidad, detalle]; recordatorio [planta, faltantes].
  */
 export function textoCorreo(
-  kind: "desvio" | "recordatorio",
+  kind: "desvio" | "recordatorio" | "capas_vencidas",
   params: string[],
   base: string | null = urlDelta()
 ): { asunto: string; texto: string; html: string } {
   const p = params.map((x) => (typeof x === "string" && x.trim() ? x.trim() : "-"));
   const [planta, segundo, tercero] = [p[0] ?? "la planta", p[1] ?? "-", p[2] ?? "-"];
-  const enlace = base ? (kind === "desvio" ? `${base}/` : `${base}/pendientes`) : null;
+  const enlace = base ? (kind === "recordatorio" ? `${base}/pendientes` : `${base}/`) : null;
   let asunto: string;
   let parrafos: string[];
   if (kind === "desvio") {
@@ -68,6 +111,12 @@ export function textoCorreo(
       `Hay un desvío nuevo en ${planta}, de severidad ${segundo}.`,
       `Detalle: ${tercero}.`,
       "Podés verlo y gestionarlo en el tablero de Delta.",
+    ];
+  } else if (kind === "capas_vencidas") {
+    asunto = `Delta: CAPAs vencidas en ${planta}`;
+    parrafos = [
+      `En ${planta} hay acciones correctivas (CAPAs) con la fecha límite pasada: ${segundo}.`,
+      "Podés cerrarlas o cambiarles la fecha en el tablero de Delta, en la pestaña CAPAs.",
     ];
   } else {
     asunto = `Delta: falta cargar registros en ${planta}`;

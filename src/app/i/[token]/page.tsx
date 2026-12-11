@@ -10,6 +10,8 @@ import { recolectar } from "@/lib/documentos";
 import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 import { coaEstadoTexto, fallasRecepcion } from "@/lib/recepciones";
 import { TablaBpm } from "@/components/TablaBpm";
+import { ListaCorrecciones } from "@/components/CorreccionForm";
+import { estaAnulado, porRegistro, recepcionVigente } from "@/lib/correcciones";
 import type { PoesLog, TemperatureLog } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +54,7 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
   };
   const tempA = ultima<TemperatureLog>(r.tempAmends);
   const poesA = ultima<PoesLog>(r.poesAmends);
+  const corr = porRegistro(r.correcciones ?? []);
   const porFecha = <T extends { recorded_at: string; paper_recorded_at?: string | null }>(xs: T[]) =>
     [...xs].sort((a, b) => ((b.paper_recorded_at ?? b.recorded_at) < (a.paper_recorded_at ?? a.recorded_at) ? -1 : 1));
 
@@ -148,19 +151,25 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {porFecha(r.receptions).map((x) => {
+              {porFecha(r.receptions).map((orig) => {
+                const cs = corr.get(orig.id);
+                const anulado = estaAnulado(cs);
+                const x = recepcionVigente(orig, cs);
                 const f = fallasRecepcion(x);
                 return (
-                  <tr key={x.id}>
+                  <tr key={orig.id}>
                     <td className={td}>{formatDateTimeAR(x.recorded_at)}</td>
                     <td className={td}>{x.product} · {x.supplier}</td>
                     <td className={td}>{x.lot ?? "—"} · {x.expiry_date ?? "—"}</td>
                     <td className={td}>{coaEstadoTexto(x)}</td>
-                    <td className={`${td} ${!x.accepted || f.length ? "text-red-700" : "text-emerald-700"}`}>
-                      {x.accepted ? "Aceptada" : `Rechazada: ${x.rejection_reason ?? ""}`}
-                      {f.length > 0 && ` · ${f.join(", ")}`}
+                    <td className={`${td} ${anulado ? "text-slate-500" : !x.accepted || f.length ? "text-red-700" : "text-emerald-700"}`}>
+                      {anulado ? "Anulada" : x.accepted ? "Aceptada" : `Rechazada: ${x.rejection_reason ?? ""}`}
+                      {!anulado && f.length > 0 && ` · ${f.join(", ")}`}
                     </td>
-                    <td className={td}>{x.operator_name}</td>
+                    <td className={td}>
+                      {x.operator_name}
+                      <ListaCorrecciones lista={cs} />
+                    </td>
                   </tr>
                 );
               })}
@@ -169,7 +178,7 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
         </Seccion>
 
         <Seccion titulo={`4. Otros registros BPM (${r.bpm.length})`}>
-          <TablaBpm logs={porFecha(r.bpm)} puntos={puntos} detalle />
+          <TablaBpm logs={porFecha(r.bpm)} puntos={puntos} detalle correcciones={corr} />
         </Seccion>
 
         <Seccion titulo={`5. Desvíos y acciones correctivas (${r.capas.length})`}>
