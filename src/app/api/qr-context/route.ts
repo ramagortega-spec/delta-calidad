@@ -4,7 +4,8 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
-import { cargaFotoHabilitada } from "@/lib/flags";
+import { cargaFotoHabilitada, coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
+import { coasPreviosPendientes, type CoaPrevio } from "@/lib/proveedores";
 
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
@@ -38,10 +39,17 @@ export async function GET(req: Request) {
       .order("product");
     specs = data ?? [];
   }
+  // Para recepción: COAs que los proveedores ya enviaron por su portal y falta recibir.
+  let coasPrevios: CoaPrevio[] = [];
+  if (cp.control_type === "reception" && portalProveedoresHabilitado()) {
+    coasPrevios = await coasPreviosPendientes(db, plant.id);
+  }
   return NextResponse.json({
     plant: { name: plant.name },
     checkpoint: cp,
     specs,
     fotoHabilitada: cargaFotoHabilitada(),
+    coasPrevios,
+    coaIa: cp.control_type === "reception" && coaIaHabilitada(),
   });
 }

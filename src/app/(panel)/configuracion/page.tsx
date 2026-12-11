@@ -9,6 +9,7 @@ import { Building2, Download, KeyRound, MapPin, Plus, Trash2, UserRound, Users }
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { Avisos } from "@/components/Avisos";
+import { Sensores } from "@/components/Sensores";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
@@ -797,6 +798,8 @@ export default function ConfiguracionPage() {
         </section>
 
         {plant && <Avisos plantId={plant.id} canWrite={canWrite} />}
+
+        {plant && <Sensores plantId={plant.id} canWrite={canWrite} puntos={puntos} />}
 
         {plant && canWrite && (
           <section className="rounded-xl border border-slate-200 bg-white p-5">

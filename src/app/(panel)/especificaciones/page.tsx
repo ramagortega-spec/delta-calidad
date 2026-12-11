@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlaskConical, Plus, Trash2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
+import { PortalProveedores } from "@/components/PortalProveedores";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR } from "@/lib/format";
 import { limitesTexto } from "@/lib/recepciones";
@@ -249,6 +250,12 @@ export default function EspecificacionesPage() {
             </tbody>
           </table>
         </div>
+
+        {plant && (
+          <div className="mt-8">
+            <PortalProveedores plantId={plant.id} canWrite={canWrite} />
+          </div>
+        )}
       </main>
     </div>
   );

@@ -4,7 +4,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PREFIXES = ["/login", "/c/", "/api/", "/v/", "/i/", "/registro", "/sw.js"];
+const PUBLIC_PREFIXES = ["/login", "/c/", "/api/", "/v/", "/i/", "/p/", "/registro", "/sw.js"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

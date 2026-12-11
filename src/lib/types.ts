@@ -3,7 +3,7 @@ import type { DatosBpm, TipoBpm } from "@/lib/bpm";
 export type ControlType = "temperature" | "poes" | "capa" | "reception" | TipoBpm;
 export type Frequency = "diaria" | "semanal" | "mensual";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
-export type RecordOrigin = "qr" | "foto";
+export type RecordOrigin = "qr" | "foto" | "sensor"; // "sensor": solo temperaturas (fase 3)
 export type CapaStatus = "abierta" | "en_curso" | "cerrada";
 export type MemberRole = "dt" | "dueno" | "lectura";
 
