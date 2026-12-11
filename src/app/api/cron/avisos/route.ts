@@ -3,6 +3,7 @@
 // Vercel manda "Authorization: Bearer <CRON_SECRET>"; sin ese secreto configurado no corre.
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
+import { envVar } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { avisosHabilitados, despachar, encolarRecordatorios } from "@/lib/avisos";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function autorizado(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
+  const secret = envVar("CRON_SECRET");
   if (!secret || secret.length < 16) return false;
   const got = Buffer.from(req.headers.get("authorization") ?? "");
   const want = Buffer.from(`Bearer ${secret}`);

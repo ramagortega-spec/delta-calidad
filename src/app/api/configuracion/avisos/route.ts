@@ -26,6 +26,7 @@ export async function GET(req: Request) {
       .order("created_at", { ascending: false })
       .limit(20),
   ]);
+  if (dest.error) console.error("Leer destinatarios de avisos", dest.error.code, dest.error.message);
   if (dest.error) return NextResponse.json({ error: "No se pudieron leer los destinatarios" }, { status: 500 });
   return NextResponse.json({
     canales: canalesHabilitados(),
@@ -56,7 +57,10 @@ export async function POST(req: Request) {
   if (body?.accion === "desactivar") {
     if (!id) return NextResponse.json({ error: "Falta el destinatario" }, { status: 400 });
     const { error } = await db.from("avisos_destinatarios").update({ active: false }).eq("id", id).eq("plant_id", plantId);
-    if (error) return NextResponse.json({ error: "No se pudo desactivar" }, { status: 500 });
+    if (error) {
+      console.error("Desactivar destinatario de avisos", error.code, error.message);
+      return NextResponse.json({ error: "No se pudo desactivar" }, { status: 500 });
+    }
     return NextResponse.json({ ok: true });
   }
 
@@ -118,6 +122,7 @@ export async function POST(req: Request) {
     : db.from("avisos_destinatarios").insert({ ...fila, plant_id: plantId, created_by: member.user.id });
   const { data, error } = await q.select(COLS).single();
   if (error || !data) {
+    console.error("Guardar destinatario de avisos", error?.code, error?.message, error?.details, error?.hint);
     const repetido = error?.code === "23505";
     return NextResponse.json(
       { error: repetido ? "Ese correo o ese número ya recibe avisos de esta planta" : "No se pudo guardar el destinatario" },
