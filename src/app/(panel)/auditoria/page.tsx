@@ -419,6 +419,7 @@ export default function AuditReportPage() {
                         <td className="whitespace-nowrap p-2">
                           {formatDateTimeAR(momentoControl(orig))}
                           {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                          {orig.origin === "sensor" && (<span className="ml-1 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800" title="Lectura enviada por un sensor conectado">SENSOR</span>)}
                             {orig.hora_telefono && (<span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={`Cargado sin señal a las ${formatDateTimeAR(orig.hora_telefono)} (hora del teléfono); llegó al servidor el ${formatDateTimeAR(orig.recorded_at)}`}>SIN SEÑAL</span>)}
                         </td>
                         <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>

@@ -35,6 +35,10 @@ const TABLAS = [
   "despachos",
   "simulacros_retiro",
   "plan_eventos",
+  "proveedor_links",
+  "coas_previos",
+  "sensores",
+  "coa_lecturas_ia",
 ] as const;
 
 const SECRETOS = new Set(["pin_hash", "token_hash"]);
@@ -97,6 +101,7 @@ export async function GET(req: Request) {
   sumar("evidencias", "poes_logs", "evidencia_path", "evidencia_sha256");
   sumar("evidencias", "capa_evidencias", "path", "sha256");
   sumar("planillas", "photo_imports", "image_path", "image_sha256");
+  sumar("coas", "coas_previos", "path", "sha256");
 
   const exportado = {
     formato: "delta-exportacion-v1",

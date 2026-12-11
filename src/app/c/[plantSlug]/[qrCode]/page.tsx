@@ -18,8 +18,19 @@ import {
 import { limitesTexto } from "@/lib/recepciones";
 import { BPM, esBpm } from "@/lib/bpm";
 import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
+import { comprimirCoa } from "@/lib/comprimir-coa";
 import { descartar, encolar, esErrorDeRed, leerCola, subirCola, type Pendiente } from "@/lib/cola-sin-conexion";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
+
+type CoaPrevioOpcion = {
+  id: string;
+  proveedor: string;
+  producto: string;
+  lote: string | null;
+  vencimiento: string | null;
+  valores: { name: string; value: number | null }[];
+  created_at: string;
+};
 
 type SpecOpcion = {
   id: string;
@@ -28,24 +39,6 @@ type SpecOpcion = {
   coa_required: boolean;
   parameters: SpecParameter[];
 };
-
-/** Achica fotos del COA a JPEG de hasta 2000 px; los PDF pasan tal cual. */
-async function comprimirCoa(file: File): Promise<Blob> {
-  if (!file.type.startsWith("image/")) return file;
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const escala = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * escala);
-    canvas.height = Math.round(bmp.height * escala);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
-}
-
 
 export default function OperatorQrPage() {
   const params = useParams<{ plantSlug: string; qrCode: string }>();
@@ -95,6 +88,12 @@ export default function OperatorQrPage() {
   const [coaFile, setCoaFile] = useState<File | null>(null);
   const [coaSinArchivo, setCoaSinArchivo] = useState<"falta" | "no_aplica" | null>(null);
   const [coaValues, setCoaValues] = useState<string[]>([]);
+  // COA que el proveedor ya mandó por su portal, y lectura del COA con IA
+  const [coasPrevios, setCoasPrevios] = useState<CoaPrevioOpcion[]>([]);
+  const [coaPrevioId, setCoaPrevioId] = useState("");
+  const [coaIa, setCoaIa] = useState(false);
+  const [leyendoCoa, setLeyendoCoa] = useState(false);
+  const [avisoIa, setAvisoIa] = useState<string | null>(null);
   // Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets)
   const [bpmVals, setBpmVals] = useState<ValoresBpm>({});
   const [asistentesPins, setAsistentesPins] = useState<string[]>([""]);
@@ -135,6 +134,8 @@ export default function OperatorQrPage() {
             checkpoint?: Checkpoint;
             specs?: SpecOpcion[];
             fotoHabilitada?: boolean;
+            coasPrevios?: CoaPrevioOpcion[];
+            coaIa?: boolean;
             error?: string;
           }
         | null;
@@ -146,6 +147,8 @@ export default function OperatorQrPage() {
       setPlant(ctx.plant);
       setFotoHabilitada(ctx.fotoHabilitada === true);
       setSpecs(Array.isArray(ctx.specs) ? ctx.specs : []);
+      setCoasPrevios(Array.isArray(ctx.coasPrevios) ? ctx.coasPrevios : []);
+      setCoaIa(ctx.coaIa === true);
       const cpData = ctx.checkpoint;
 
       const cp = cpData as Checkpoint;
@@ -183,12 +186,78 @@ export default function OperatorQrPage() {
   });
   const hoyAR = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   const vencido = expiryDate !== "" && expiryDate < hoyAR;
-  const coaFueraEspec = coaFile !== null && coaChecks.includes(false);
+  const coaPrevio = coasPrevios.find((c) => c.id === coaPrevioId) ?? null;
+  const tieneCoa = coaFile !== null || coaPrevio !== null;
+  const coaFueraEspec = tieneCoa && coaChecks.includes(false);
+
+  /** Valores del COA del proveedor ordenados según los parámetros de la especificación. */
+  const valoresDe = (s: SpecOpcion | undefined, previo: CoaPrevioOpcion | null) =>
+    (s?.parameters ?? []).map((p) => {
+      const v = previo?.valores.find((x) => x.name.trim().toLowerCase() === p.name.trim().toLowerCase());
+      return v && v.value !== null ? String(v.value) : "";
+    });
+
+  const elegirCoaPrevio = (id: string) => {
+    setCoaPrevioId(id);
+    const c = coasPrevios.find((x) => x.id === id) ?? null;
+    if (!c) return;
+    setCoaFile(null);
+    setCoaSinArchivo(null);
+    setSupplier(c.proveedor);
+    if (c.lote) setLot(c.lote);
+    if (c.vencimiento) setExpiryDate(c.vencimiento);
+    const s = specs.find((x) => x.product.trim().toLowerCase() === c.producto.trim().toLowerCase());
+    if (s) {
+      setSpecId(s.id);
+      setCoaValues(valoresDe(s, c));
+    } else {
+      setSpecId("");
+      setProduct(c.producto);
+      setCoaValues([]);
+    }
+  };
+
+  const leerConIa = async () => {
+    if (!coaFile || !qrToken) return;
+    setLeyendoCoa(true);
+    setAvisoIa(null);
+    try {
+      const fd = new FormData();
+      fd.append("plantSlug", params.plantSlug);
+      fd.append("qrCode", params.qrCode);
+      fd.append("token", qrToken);
+      if (specId) fd.append("specId", specId);
+      if (product) fd.append("producto", product);
+      const blob = await comprimirCoa(coaFile);
+      fd.append("archivo", blob, blob.type === "application/pdf" ? "coa.pdf" : "coa.jpg");
+      const res = await fetch("/api/coa/leer", { method: "POST", body: fd });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.lectura) throw new Error(data?.error ?? "No se pudo leer el certificado.");
+      const lec = data.lectura as {
+        legible: boolean;
+        es_coa: boolean;
+        lote: string | null;
+        vencimiento: string | null;
+        valores: { value: number | null }[];
+        advertencias: string[];
+      };
+      if (!lec.legible || !lec.es_coa) throw new Error("No parece un certificado legible. Cargá los valores a mano.");
+      if (lec.lote && !lot.trim()) setLot(lec.lote);
+      if (lec.vencimiento && !expiryDate) setExpiryDate(lec.vencimiento);
+      setCoaValues((prev) => prev.map((v, i) => (lec.valores[i]?.value !== null && lec.valores[i]?.value !== undefined ? String(lec.valores[i].value) : v)));
+      setAvisoIa(
+        ["Revisá cada valor contra el certificado antes de guardar.", ...lec.advertencias].join(" ")
+      );
+    } catch (e) {
+      setAvisoIa(e instanceof Error ? e.message : "No se pudo leer el certificado.");
+    }
+    setLeyendoCoa(false);
+  };
 
   const elegirSpec = (id: string) => {
     setSpecId(id);
     const s = specs.find((x) => x.id === id);
-    setCoaValues((s?.parameters ?? []).map(() => ""));
+    setCoaValues(valoresDe(s, coaPrevio));
     if (s?.supplier && !supplier.trim()) setSupplier(s.supplier);
     if (s?.coa_required && coaSinArchivo === "no_aplica") setCoaSinArchivo(null);
   };
@@ -213,11 +282,11 @@ export default function OperatorQrPage() {
         setError("Elegí el producto o escribilo.");
         return;
       }
-      if (!coaFile && coaSinArchivo === null) {
+      if (!tieneCoa && coaSinArchivo === null) {
         setError("Adjuntá el COA del proveedor o indicá que no lo entregó.");
         return;
       }
-      if (coaFile && coaChecks.some((c) => c === null)) {
+      if (tieneCoa && coaChecks.some((c) => c === null)) {
         setError("Copiá del certificado todos los valores que pide la especificación.");
         return;
       }
@@ -258,8 +327,9 @@ export default function OperatorQrPage() {
         accepted,
         rejectionReason,
         specId: specId || null,
-        coaStatus: coaFile ? null : coaSinArchivo,
-        coaValues: coaFile ? coaValues : [],
+        coaStatus: tieneCoa ? null : coaSinArchivo,
+        coaValues: tieneCoa ? coaValues : [],
+        coaPrevioId: !coaFile && coaPrevio ? coaPrevio.id : null,
         bpm: esBpm(checkpoint.control_type) ? bpmVals : undefined,
         asistentesPins: asistentesPins.filter((p) => p.trim()),
         asistentesSinPin,
@@ -391,6 +461,9 @@ export default function OperatorQrPage() {
                 setAsistentesSinPin("");
                 setEvidenciaFile(null);
                 setGuardadoSinSenal(false);
+                setCoaFile(null);
+                setCoaPrevioId("");
+                setAvisoIa(null);
               }}
               className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
@@ -748,6 +821,29 @@ export default function OperatorQrPage() {
             {checkpoint.control_type === "reception" && (
               <>
                 <div className="grid grid-cols-1 gap-3">
+                  {coasPrevios.length > 0 && (
+                    <div className="rounded-xl bg-sky-50 p-3">
+                      <label className="block text-sm font-semibold text-sky-900">¿El proveedor ya mandó el COA?</label>
+                      <select
+                        value={coaPrevioId}
+                        onChange={(e) => (e.target.value ? elegirCoaPrevio(e.target.value) : setCoaPrevioId(""))}
+                        className="mt-1 w-full rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm"
+                      >
+                        <option value="">No, cargarlo acá</option>
+                        {coasPrevios.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.proveedor} · {c.producto}
+                            {c.lote ? ` · lote ${c.lote}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      {coaPrevio && (
+                        <p className="mt-1 text-xs text-sky-900">
+                          Completamos los datos con lo que mandó el proveedor. Comparalos con la mercadería y el rótulo.
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {specs.length > 0 && (
                     <div>
                       <label className="block text-sm font-semibold text-slate-800">Producto *</label>
@@ -822,6 +918,13 @@ export default function OperatorQrPage() {
                       Certificado de análisis (COA){spec?.coa_required ? " *" : ""}
                     </p>
                   </div>
+                  {coaPrevio && (
+                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                      COA enviado por {coaPrevio.proveedor} para {coaPrevio.producto}
+                      {coaPrevio.lote ? `, lote ${coaPrevio.lote}` : ""}.
+                    </p>
+                  )}
+                  {!coaPrevio && (
                   <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-700">
                     <Camera className="h-4 w-4" />
                     {coaFile ? `Adjunto: ${coaFile.name}` : "Sacar foto o subir PDF"}
@@ -832,16 +935,31 @@ export default function OperatorQrPage() {
                       onChange={(e) => {
                         const f = e.target.files?.[0] ?? null;
                         setCoaFile(f);
+                        setAvisoIa(null);
                         if (f) setCoaSinArchivo(null);
                       }}
                     />
                   </label>
-                  {coaFile && (
-                    <button type="button" onClick={() => setCoaFile(null)} className="text-xs text-slate-500 underline">
-                      Quitar archivo
-                    </button>
                   )}
-                  {!coaFile && (
+                  {coaFile && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" onClick={() => setCoaFile(null)} className="text-xs text-slate-500 underline">
+                        Quitar archivo
+                      </button>
+                      {coaIa && spec && spec.parameters.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={leerConIa}
+                          disabled={leyendoCoa}
+                          className="rounded-lg border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-800 disabled:opacity-60"
+                        >
+                          {leyendoCoa ? "Leyendo el certificado..." : "Leer los valores con IA"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {avisoIa && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{avisoIa}</p>}
+                  {!tieneCoa && (
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -865,12 +983,14 @@ export default function OperatorQrPage() {
                       )}
                     </div>
                   )}
-                  {!coaFile && coaSinArchivo === "falta" && spec?.coa_required && (
+                  {!tieneCoa && coaSinArchivo === "falta" && spec?.coa_required && (
                     <p className="text-xs text-amber-800">Este producto exige COA: se abrirá un desvío para que el DT lo revise.</p>
                   )}
-                  {coaFile && spec && spec.parameters.length > 0 && (
+                  {tieneCoa && spec && spec.parameters.length > 0 && (
                     <div className="space-y-2 pt-1">
-                      <p className="text-xs text-slate-500">Copiá los valores del certificado:</p>
+                      <p className="text-xs text-slate-500">
+                        {coaPrevio ? "Valores que informó el proveedor (completá los que falten):" : "Copiá los valores del certificado:"}
+                      </p>
                       {spec.parameters.map((p, i) => (
                         <div key={i} className="flex items-center gap-2">
                           <div className="flex-1">
