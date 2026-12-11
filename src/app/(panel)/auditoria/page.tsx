@@ -419,6 +419,7 @@ export default function AuditReportPage() {
                         <td className="whitespace-nowrap p-2">
                           {formatDateTimeAR(momentoControl(orig))}
                           {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                            {orig.hora_telefono && (<span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={`Cargado sin señal a las ${formatDateTimeAR(orig.hora_telefono)} (hora del teléfono); llegó al servidor el ${formatDateTimeAR(orig.recorded_at)}`}>SIN SEÑAL</span>)}
                         </td>
                         <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                         <td className="whitespace-nowrap p-2">
@@ -493,6 +494,7 @@ export default function AuditReportPage() {
                           <td className="whitespace-nowrap p-2">
                             {formatDateTimeAR(momentoControl(orig))}
                             {orig.origin === "foto" && (<span className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title={`Planilla en papel transcripta por foto; cargada el ${formatDateTimeAR(orig.recorded_at)}`}>FOTO</span>)}
+                            {orig.hora_telefono && (<span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" title={`Cargado sin señal a las ${formatDateTimeAR(orig.hora_telefono)} (hora del teléfono); llegó al servidor el ${formatDateTimeAR(orig.recorded_at)}`}>SIN SEÑAL</span>)}
                           </td>
                           <td className="p-2 font-medium">{cpMap.get(orig.checkpoint_id) ?? "—"}</td>
                           <td className="p-2">{p.shift}</td>
@@ -507,6 +509,17 @@ export default function AuditReportPage() {
                             >
                               {okCount}/{p.items_checked.length} OK
                             </span>
+                            {orig.evidencia_path && (
+                              <a
+                                href={`/api/evidencia/poes/${orig.id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={`SHA-256 ${orig.evidencia_sha256}`}
+                                className="ml-1 text-xs text-sky-700 underline"
+                              >
+                                foto
+                              </a>
+                            )}
                             {amend && (
                               <span className="mt-0.5 block text-amber-800">
                                 ENMIENDA {formatDateTimeAR(amend.recorded_at)} ·{" "}

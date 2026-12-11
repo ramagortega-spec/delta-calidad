@@ -159,3 +159,24 @@ En **Carpeta > Link para el inspector**, el DT o el dueño crea un enlace de sol
 
 ### Correo con dominio propio
 El código de avisos por correo ya está (ver "Avisos por correo y WhatsApp"). Falta comprar el dominio, verificarlo en Resend (registros SPF y DKIM en el DNS), cargar `AVISOS_CORREO_REMITENTE` y encender `AVISOS_CORREO_HABILITADOS`.
+
+## Fase 2: lo que hace difícil reemplazar a Delta (desde 2026-12-11)
+Migración: `supabase/migrations/20261217_fase_2.sql` (idempotente, va después de `20261216_fase_1.sql`). Crea el bucket privado `evidencias` (5 MB; JPG, PNG o WEBP). No necesita variables nuevas.
+
+### Trazabilidad y simulacro de retiro (`/trazabilidad`, menú "Lotes")
+- El DT o el dueño carga cada **lote producido** (código, producto, elaboración, vencimiento) con sus **insumos**: se eligen de las recepciones aceptadas de los últimos 120 días o se cargan a mano (stock anterior a Delta). Después carga los **despachos** de ese lote (cliente, contacto, fecha, cantidad, remito).
+- Nada se borra ni se edita: un error se corrige **anulando** con motivo (queda quién y cuándo) y cargando de nuevo. Un lote con despachos activos no se puede anular.
+- **Simulacro de retiro**: se busca un lote de materia prima (con producto o proveedor opcionales) o un lote propio, y Delta muestra en el momento qué lotes lo usaron, a qué clientes se despacharon y un **borrador del aviso a la autoridad sanitaria** para revisar con el DT. "Registrar simulacro" guarda el resultado y el tiempo que llevó (desde la primera búsqueda), o lo marca como retiro real.
+
+### Modo sin conexión para el operario
+- La pantalla del QR registra un service worker (`public/sw.js`) que guarda una copia de los QR ya abiertos. Si no hay señal, la lectura queda **guardada en el teléfono** (cola en `localStorage`, hasta 50) y se sube sola al volver la señal o con "Subir ahora".
+- Cada envío lleva un `envio_id` único: si llega dos veces se guarda una sola. Se guarda la hora del teléfono (`hora_telefono`) cuando llega más de un minuto tarde, y la carpeta lo marca "SIN SEÑAL". La hora oficial sigue siendo la del servidor. Lo que tiene más de 72 horas se rechaza.
+- Límites: cada QR tiene que haberse abierto una vez con señal en ese teléfono; sin señal no se pueden cargar fotos (COA ni foto de POES); el PIN queda guardado en el teléfono hasta que se sube la cola.
+
+### Fotos de evidencia
+- **POES**: foto opcional al cargar la limpieza (se guarda con su SHA-256; la carpeta muestra el enlace).
+- **Desvíos (CAPA)**: hasta 10 fotos por desvío, con nota, desde la tarjeta del desvío (por ejemplo, al cerrarlo). No se pueden borrar.
+- Las fotos se ven por `GET /api/evidencia/[poes|capa]/[id]` (solo miembros, enlace firmado de 2 minutos). El hash de las fotos no entra todavía en el hash de los documentos verificables.
+
+### Exportación completa (Ajustes > Exportar todos los datos)
+`GET /api/exportar?plantId=` (DT o dueño) descarga un JSON con la planta, todas sus tablas y la lista de archivos (bucket, ruta y SHA-256). No incluye los hash de PIN ni de tokens.

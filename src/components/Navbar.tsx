@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
+import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 
 /** Franja con el estado del plan de la planta elegida (prueba, pago pendiente, pausado). */
@@ -38,6 +38,7 @@ export function Navbar() {
     { href: "/pendientes", label: "Qué falta", icon: ListTodo },
     { href: "/informe", label: "Informe DT", icon: FileSignature },
     { href: "/especificaciones", label: "COAs", icon: FlaskConical },
+    { href: "/trazabilidad", label: "Lotes", icon: Boxes },
     { href: "/auditoria", label: "Carpeta", icon: FileText },
     { href: "/qr", label: "QR", icon: QrCode },
     { href: "/configuracion", label: "Ajustes", icon: Settings },

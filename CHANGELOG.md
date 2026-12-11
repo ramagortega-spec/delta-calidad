@@ -105,3 +105,13 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Prueba gratis** (`/registro`, `POST /api/registro`) con plantillas por rubro, límites por IP y por día, y planta de ejemplo opcional en solo lectura. Los usuarios de solo lectura ya no ven los emails de otros usuarios.
   - **Cobro con Mercado Pago** (`/plan`, `/api/suscripcion`, `/api/mercadopago/webhook`): suscripción mensual en pesos con verificación de firma del webhook. Franja en el panel con los días de prueba o el estado del pago.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (fase 2: trazabilidad, sin conexión, fotos y exportación)
+- **[Claude]** Pedido de Ramiro ("cuando termines seguí con lo siguiente"): fase 2 del informe de puntos flojos y mejoras.
+  - Migración `supabase/migrations/20261217_fase_2.sql` (idempotente): tablas `lotes_produccion`, `lote_insumos`, `despachos` y `simulacros_retiro` (sin borrados; lotes y despachos solo se anulan con motivo, trigger `anulable_guard`); `envio_id` y `hora_telefono` en las cuatro tablas de registros; foto de evidencia en `poes_logs`; tabla `capa_evidencias`; bucket privado `evidencias`. Probada en Postgres 16 local, incluida la segunda corrida.
+  - `/trazabilidad` (menú "Lotes") y `POST /api/trazabilidad`: lotes con insumos, despachos, anulaciones y simulacro de retiro con borrador de aviso para el DT.
+  - Modo sin conexión en la pantalla del operario: service worker, cola en el teléfono y envíos sin duplicados.
+  - Fotos de evidencia en POES y en desvíos; `GET /api/evidencia/[tipo]/[id]`.
+  - `GET /api/exportar` y botón en Ajustes.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+

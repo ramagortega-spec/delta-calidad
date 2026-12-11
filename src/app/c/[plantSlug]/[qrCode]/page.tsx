@@ -18,6 +18,7 @@ import {
 import { limitesTexto } from "@/lib/recepciones";
 import { BPM, esBpm } from "@/lib/bpm";
 import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
+import { descartar, encolar, esErrorDeRed, leerCola, subirCola, type Pendiente } from "@/lib/cola-sin-conexion";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
 
 type SpecOpcion = {
@@ -98,6 +99,20 @@ export default function OperatorQrPage() {
   const [bpmVals, setBpmVals] = useState<ValoresBpm>({});
   const [asistentesPins, setAsistentesPins] = useState<string[]>([""]);
   const [asistentesSinPin, setAsistentesSinPin] = useState("");
+  // Foto de evidencia del POES (opcional)
+  const [evidenciaFile, setEvidenciaFile] = useState<File | null>(null);
+  // Carga sin conexión
+  const [cola, setCola] = useState<Pendiente[]>([]);
+  const [guardadoSinSenal, setGuardadoSinSenal] = useState(false);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    const subir = () => subirCola().finally(() => setCola(leerCola()));
+    setCola(leerCola());
+    subir();
+    window.addEventListener("online", subir);
+    return () => window.removeEventListener("online", subir);
+  }, []);
 
   useEffect(() => {
     const loadCheckpoint = async () => {
@@ -248,10 +263,37 @@ export default function OperatorQrPage() {
         bpm: esBpm(checkpoint.control_type) ? bpmVals : undefined,
         asistentesPins: asistentesPins.filter((p) => p.trim()),
         asistentesSinPin,
+        envioId: crypto.randomUUID(),
       };
       let body: BodyInit;
       const headers: Record<string, string> = {};
-      if (checkpoint.control_type === "reception" && coaFile) {
+      const conArchivo = (checkpoint.control_type === "reception" && coaFile) || (checkpoint.control_type === "poes" && evidenciaFile);
+      const guardarEnTelefono = () => {
+        if (conArchivo) {
+          throw new Error("Sin señal no se puede adjuntar la foto o el COA. Probá de nuevo cuando haya señal.");
+        }
+        const { envioId, ...resto } = payload;
+        encolar({ envioId, horaTelefono: new Date().toISOString(), etiqueta: checkpoint.name, payload: resto });
+        setCola(leerCola());
+        setPin("");
+        setSavedBy(null);
+        setGuardadoSinSenal(true);
+        setSubmittedAt(
+          new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date())
+        );
+      };
+      if (typeof navigator !== "undefined" && navigator.onLine === false && !conArchivo) {
+        guardarEnTelefono();
+        return;
+      }
+      if (checkpoint.control_type === "poes" && evidenciaFile) {
+        const fd = new FormData();
+        fd.append("data", JSON.stringify(payload));
+        const blob = await comprimirCoa(evidenciaFile);
+        if (blob.size > 4 * 1024 * 1024) throw new Error("La foto es muy pesada (máx. 4 MB).");
+        fd.append("evidencia", blob, "evidencia.jpg");
+        body = fd;
+      } else if (checkpoint.control_type === "reception" && coaFile) {
         // Con COA adjunto va como multipart: los datos en "data" y el archivo en "coa".
         const fd = new FormData();
         fd.append("data", JSON.stringify(payload));
@@ -264,7 +306,16 @@ export default function OperatorQrPage() {
         headers["Content-Type"] = "application/json";
         body = JSON.stringify(payload);
       }
-      const res = await fetch("/api/registros", { method: "POST", headers, body });
+      let res: Response;
+      try {
+        res = await fetch("/api/registros", { method: "POST", headers, body });
+      } catch (e) {
+        if (esErrorDeRed(e)) {
+          guardarEnTelefono();
+          return;
+        }
+        throw e;
+      }
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         operatorName?: string;
@@ -273,6 +324,8 @@ export default function OperatorQrPage() {
       if (!res.ok) throw new Error(data.error || "Error al guardar registro");
 
       setPin("");
+      setEvidenciaFile(null);
+      setGuardadoSinSenal(false);
       setSavedBy(data.operatorName ?? null);
       setSubmittedAt(
         new Intl.DateTimeFormat("es-AR", {
@@ -302,13 +355,17 @@ export default function OperatorQrPage() {
       <div className="flex min-h-screen flex-col items-center justify-center bg-emerald-50 p-6 text-center">
         <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm">
           <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
-          <h1 className="mt-4 text-xl font-bold text-slate-900">Registro guardado</h1>
+          <h1 className="mt-4 text-xl font-bold text-slate-900">
+            {guardadoSinSenal ? "Guardado en el teléfono" : "Registro guardado"}
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
             {checkpoint?.name} · {submittedAt}
             {savedBy ? ` · ${savedBy}` : ""}
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF.
+            {guardadoSinSenal
+              ? "No hay señal. Se sube solo cuando vuelva; no cierres el navegador hasta que se suba. Tu PIN se verifica al subir."
+              : "Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF."}
           </p>
           <div className="mt-6 flex flex-col gap-2">
             <button
@@ -332,6 +389,8 @@ export default function OperatorQrPage() {
                 setBpmVals({});
                 setAsistentesPins([""]);
                 setAsistentesSinPin("");
+                setEvidenciaFile(null);
+                setGuardadoSinSenal(false);
               }}
               className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
@@ -421,6 +480,44 @@ export default function OperatorQrPage() {
               <b>¿Tenés la planilla en papel?</b> Sacale una foto y la IA la pasa a registros para que la revises.
             </span>
           </Link>
+        )}
+
+        {cola.length > 0 && (
+          <div className="mb-4 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {cola.some((p) => !p.error) && (
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  {cola.filter((p) => !p.error).length} registro(s) guardados en el teléfono, esperando señal.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => subirCola().finally(() => setCola(leerCola()))}
+                  className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Subir ahora
+                </button>
+              </div>
+            )}
+            {cola
+              .filter((p) => p.error)
+              .map((p) => (
+                <div key={p.envioId} className="flex items-start justify-between gap-2 border-t border-amber-200 pt-2">
+                  <span>
+                    No se subió {p.etiqueta} ({new Date(p.horaTelefono).toLocaleString("es-AR")}): {p.error} Cargalo de nuevo.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      descartar(p.envioId);
+                      setCola(leerCola());
+                    }}
+                    className="shrink-0 rounded-lg border border-amber-300 px-2 py-1 text-xs"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
+          </div>
         )}
 
         {error && (
@@ -548,6 +645,21 @@ export default function OperatorQrPage() {
                       </label>
                     ))}
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800">Foto (opcional)</label>
+                  <label className="mt-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-600 hover:bg-slate-50">
+                    <Camera className="h-4 w-4 shrink-0" />
+                    {evidenciaFile ? `Foto: ${evidenciaFile.name}` : "Sacar una foto del sector limpio o del desvío"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => setEvidenciaFile(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
                 </div>
               </>
             )}
