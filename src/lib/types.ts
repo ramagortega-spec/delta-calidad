@@ -3,7 +3,7 @@ import type { DatosBpm, TipoBpm } from "@/lib/bpm";
 export type ControlType = "temperature" | "poes" | "capa" | "reception" | TipoBpm;
 export type Frequency = "diaria" | "semanal" | "mensual";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
-export type RecordOrigin = "qr" | "foto";
+export type RecordOrigin = "qr" | "foto" | "sensor"; // "sensor": solo temperaturas (fase 3)
 export type CapaStatus = "abierta" | "en_curso" | "cerrada";
 export type MemberRole = "dt" | "dueno" | "lectura";
 
@@ -48,6 +48,8 @@ export interface Checkpoint {
 
 export interface TemperatureLog extends AmendmentFields {
   id: string;
+  /** Hora del teléfono si se cargó sin conexión (recorded_at es la llegada al servidor). */
+  hora_telefono?: string | null;
   plant_id: string;
   checkpoint_id: string;
   recorded_temp: number;
@@ -70,6 +72,11 @@ export interface PoesCheckItem {
 
 export interface PoesLog extends AmendmentFields {
   id: string;
+  /** Hora del teléfono si se cargó sin conexión (recorded_at es la llegada al servidor). */
+  hora_telefono?: string | null;
+  /** Foto de evidencia (bucket privado 'evidencias') y su SHA-256. */
+  evidencia_path?: string | null;
+  evidencia_sha256?: string | null;
   plant_id: string;
   checkpoint_id: string;
   shift: string;
@@ -105,6 +112,8 @@ export interface Capa {
 
 export interface ReceptionLog {
   id: string;
+  /** Hora del teléfono si se cargó sin conexión (recorded_at es la llegada al servidor). */
+  hora_telefono?: string | null;
   plant_id: string;
   checkpoint_id: string;
   operator_id: string | null;
@@ -208,6 +217,8 @@ export interface FirmaBpm {
 /** Registro BPM (plagas, agua, calibración, capacitación, alérgenos, carnets). */
 export interface BpmLog {
   id: string;
+  /** Hora del teléfono si se cargó sin conexión (recorded_at es la llegada al servidor). */
+  hora_telefono?: string | null;
   plant_id: string;
   checkpoint_id: string;
   control_type: TipoBpm;

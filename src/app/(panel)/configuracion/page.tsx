@@ -5,10 +5,11 @@
 // carteles dependen de ellos). Nada se borra: se desactiva.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
+import { Building2, Download, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { Avisos } from "@/components/Avisos";
+import { Sensores } from "@/components/Sensores";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
@@ -797,6 +798,26 @@ export default function ConfiguracionPage() {
         </section>
 
         {plant && <Avisos plantId={plant.id} canWrite={canWrite} />}
+
+        {plant && <Sensores plantId={plant.id} canWrite={canWrite} puntos={puntos} />}
+
+        {plant && canWrite && (
+          <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <Download className="h-5 w-5 text-slate-500" /> Exportar todos los datos
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Descarga un archivo con todos los registros de la planta, los desvíos, los lotes y la lista de archivos
+              con su huella digital. Los datos son tuyos: te los podés llevar cuando quieras.
+            </p>
+            <a
+              href={`/api/exportar?plantId=${plant.id}`}
+              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-900"
+            >
+              <Download className="h-4 w-4" /> Descargar exportación
+            </a>
+          </section>
+        )}
       </main>
     </div>
   );

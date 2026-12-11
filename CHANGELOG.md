@@ -105,3 +105,23 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Prueba gratis** (`/registro`, `POST /api/registro`) con plantillas por rubro, límites por IP y por día, y planta de ejemplo opcional en solo lectura. Los usuarios de solo lectura ya no ven los emails de otros usuarios.
   - **Cobro con Mercado Pago** (`/plan`, `/api/suscripcion`, `/api/mercadopago/webhook`): suscripción mensual en pesos con verificación de firma del webhook. Franja en el panel con los días de prueba o el estado del pago.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (fase 2: trazabilidad, sin conexión, fotos y exportación)
+- **[Claude]** Pedido de Ramiro ("cuando termines seguí con lo siguiente"): fase 2 del informe de puntos flojos y mejoras.
+  - Migración `supabase/migrations/20261217_fase_2.sql` (idempotente): tablas `lotes_produccion`, `lote_insumos`, `despachos` y `simulacros_retiro` (sin borrados; lotes y despachos solo se anulan con motivo, trigger `anulable_guard`); `envio_id` y `hora_telefono` en las cuatro tablas de registros; foto de evidencia en `poes_logs`; tabla `capa_evidencias`; bucket privado `evidencias`. Probada en Postgres 16 local, incluida la segunda corrida.
+  - `/trazabilidad` (menú "Lotes") y `POST /api/trazabilidad`: lotes con insumos, despachos, anulaciones y simulacro de retiro con borrador de aviso para el DT.
+  - Modo sin conexión en la pantalla del operario: service worker, cola en el teléfono y envíos sin duplicados.
+  - Fotos de evidencia en POES y en desvíos; `GET /api/evidencia/[tipo]/[id]`.
+  - `GET /api/exportar` y botón en Ajustes.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+
+## 2026-12-11 (fase 3: portal de proveedores, sensores y lectura de COAs)
+- **[Claude]** Pedido de Ramiro ("cuando termines seguí con lo siguiente y luego con lo siguiente"): fase 3 del informe de puntos flojos y mejoras.
+  - Migración `supabase/migrations/20261218_fase_3.sql` (idempotente): tablas `proveedor_links` y `sensores` (solo se pueden revocar, trigger `solo_revocar_guard`), `coas_previos` (inmutable, con SHA-256) y `coa_lecturas_ia`; `reception_logs.coa_previo_id` (un COA del proveedor por recepción) y `temperature_logs.sensor_id` con origen `sensor`. Probada en Postgres 16 local, incluida la segunda corrida.
+  - Portal del proveedor `/p/[token]` y `GET/POST /api/proveedores/portal`; enlaces y COAs recibidos en Especificaciones (`/api/proveedores/links`, `/api/coa-previo/[id]`). La recepción del operario puede usar un COA ya enviado.
+  - API de sensores `POST /api/sensores/lecturas` y alta en Ajustes (`/api/sensores`); desvío y aviso automáticos fuera de rango.
+  - Lectura de COAs con IA `POST /api/coa/leer`, en la recepción y en el portal.
+  - La exportación incluye las tablas y archivos nuevos.
+  - Variables nuevas, apagadas por defecto: `PORTAL_PROVEEDORES_HABILITADO`, `SENSORES_HABILITADOS`, `COA_IA_HABILITADA`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

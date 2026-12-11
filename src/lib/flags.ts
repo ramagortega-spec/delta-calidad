@@ -24,3 +24,19 @@ export function pruebaDias(): number {
 export function pruebaPlantaDemo(): string | undefined {
   return envVar("PRUEBA_PLANTA_DEMO");
 }
+
+// Fase 3. Las tres empiezan apagadas.
+/** Portal para que los proveedores suban el COA antes de la entrega (PORTAL_PROVEEDORES_HABILITADO=true). */
+export function portalProveedoresHabilitado(): boolean {
+  return envFlag("PORTAL_PROVEEDORES_HABILITADO");
+}
+
+/** API para sensores y data loggers de temperatura (SENSORES_HABILITADOS=true). */
+export function sensoresHabilitados(): boolean {
+  return envFlag("SENSORES_HABILITADOS");
+}
+
+/** Lectura de COAs con IA (COA_IA_HABILITADA=true y ANTHROPIC_API_KEY). */
+export function coaIaHabilitada(): boolean {
+  return envFlag("COA_IA_HABILITADA") && Boolean(process.env.ANTHROPIC_API_KEY);
+}

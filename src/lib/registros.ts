@@ -111,6 +111,8 @@ export interface Lectura {
   coaStatus?: unknown;
   /** Valores del COA en el orden de los parámetros de la especificación. */
   coaValues?: unknown;
+  /** COA que el proveedor subió antes desde su portal (en vez de adjuntar el archivo). */
+  coaPrevioId?: unknown;
   // Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets)
   /** Valores del formulario, con las claves definidas en src/lib/bpm.ts. */
   bpm?: unknown;
@@ -118,6 +120,11 @@ export interface Lectura {
   asistentesPins?: unknown;
   /** Capacitación: asistentes sin PIN, uno por línea. */
   asistentesSinPin?: unknown;
+  // Carga sin conexión
+  /** UUID que genera el teléfono: si el envío se reintenta, no se duplica. */
+  envioId?: unknown;
+  /** Hora del teléfono al guardar sin conexión (ISO). */
+  horaTelefono?: unknown;
 }
 
 const MAX_ASISTENTES = 60;
@@ -174,6 +181,25 @@ export const COA_TIPOS: Record<string, string> = {
 // Vercel corta los cuerpos de más de 4,5 MB; las fotos se achican en el teléfono.
 export const COA_MAX_BYTES = 4 * 1024 * 1024;
 
+/** Fotos de evidencia (POES y cierre de desvíos): solo imágenes. */
+export const EVIDENCIA_TIPOS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** Sube una foto de evidencia al bucket privado y devuelve sus columnas (ruta, SHA-256, tipo). */
+export async function subirEvidencia(
+  db: SupabaseClient,
+  plantId: string,
+  f: ArchivoCoa
+): Promise<{ evidencia_path: string; evidencia_sha256: string; evidencia_media_type: string }> {
+  const ext = EVIDENCIA_TIPOS[f.mediaType];
+  if (!ext) throw new CargaError("La foto tiene que ser JPG, PNG o WEBP.");
+  if (f.bytes.length > COA_MAX_BYTES) throw new CargaError("La foto es muy pesada (máx. 4 MB).", 413);
+  const sha = createHash("sha256").update(f.bytes).digest("hex");
+  const path = `${plantId}/${diaAR(new Date()).slice(0, 7)}/${randomUUID()}.${ext}`;
+  const { error } = await db.storage.from("evidencias").upload(path, f.bytes, { contentType: f.mediaType, upsert: false });
+  if (error) throw new CargaError("No se pudo guardar la foto. Probá de nuevo.", 500);
+  return { evidencia_path: path, evidencia_sha256: sha, evidencia_media_type: f.mediaType };
+}
+
 /** Compara los valores del COA con los parámetros de la especificación. */
 export function compararCoa(spec: MaterialSpec | null, valores: unknown): CoaValue[] {
   if (!spec || spec.parameters.length === 0) return [];
@@ -190,7 +216,40 @@ export function compararCoa(spec: MaterialSpec | null, valores: unknown): CoaVal
 export interface Resultado {
   outOfRange: boolean;
   capaCreated: boolean;
+  /** El registro ya había llegado (reintento de una carga sin conexión): no se guardó de nuevo. */
+  duplicado?: boolean;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Carga sin conexión: cuánto puede esperar un registro en el teléfono antes de subir. */
+export const SIN_CONEXION_MAX_HORAS = 72;
+
+/** Columnas de una carga hecha sin conexión: id de envío (evita duplicados) y hora del teléfono. */
+function envioCols(l: Lectura): { envio_id?: string; hora_telefono?: string } {
+  const cols: { envio_id?: string; hora_telefono?: string } = {};
+  const id = clean(l.envioId, 64);
+  if (UUID.test(id)) cols.envio_id = id.toLowerCase();
+  const hora = typeof l.horaTelefono === "string" ? new Date(l.horaTelefono) : null;
+  if (hora && !Number.isNaN(hora.getTime())) {
+    const atraso = Date.now() - hora.getTime();
+    if (atraso > SIN_CONEXION_MAX_HORAS * 3600_000) {
+      throw new CargaError(
+        `Este registro quedó guardado en el teléfono más de ${SIN_CONEXION_MAX_HORAS} horas. Cargalo de nuevo o avisale al encargado.`,
+        410
+      );
+    }
+    // Solo se guarda si el registro esperó en el teléfono (más de 1 minuto) y la hora es creíble.
+    if (atraso > 60_000) cols.hora_telefono = hora.toISOString();
+  }
+  return cols;
+}
+
+/** true si el insert falló porque ese envío ya estaba guardado. */
+function yaGuardado(error: { code?: string; message?: string } | null, envio: { envio_id?: string }): boolean {
+  return Boolean(envio.envio_id && error?.code === "23505" && /envio/.test(error.message ?? ""));
+}
+
+const DUPLICADO: Resultado = { outOfRange: false, capaCreated: false, duplicado: true };
 
 function origenCols(o: Origen) {
   if (o.origin === "foto" && !o.photoImportId) throw new Error("Falta photoImportId para origen foto");
@@ -263,9 +322,11 @@ export async function guardarLectura(
   ctx: Contexto,
   l: Lectura,
   origen: Origen = { origin: "qr" },
-  coa?: ArchivoCoa | null
+  coa?: ArchivoCoa | null,
+  evidencia?: ArchivoCoa | null
 ): Promise<Resultado> {
   await validarLectura(ctx, l);
+  const envio = origen.origin === "qr" ? envioCols(l) : {};
   const { plant, cp, operatorId, operatorName } = ctx;
   const notes = clean(l.notes) || null;
   const corrective = clean(l.correctiveAction);
@@ -290,7 +351,9 @@ export async function guardarLectura(
       notes,
       corrective_action: out ? corrective : null,
       ...extra,
+      ...envio,
     });
+    if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
     if (out && autoCapa) {
@@ -320,6 +383,7 @@ export async function guardarLectura(
     const items = cp.checklist_items.map((item, i) => ({ item, ok: checked[i] === true }));
     const allPassed = items.every((i) => i.ok);
     const shift = clean(l.shift, 60) || "Sin turno";
+    const evidenciaCols = evidencia ? await subirEvidencia(db, plant.id, evidencia) : {};
     const { error } = await db.from("poes_logs").insert({
       plant_id: plant.id,
       checkpoint_id: cp.id,
@@ -331,7 +395,10 @@ export async function guardarLectura(
       operator_name: operatorName,
       notes,
       ...extra,
+      ...envio,
+      ...evidenciaCols,
     });
+    if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
     if (!allPassed && autoCapa) {
@@ -374,12 +441,26 @@ export async function guardarLectura(
       if (!data) throw new CargaError("La especificación elegida no existe o está desactivada.");
       spec = data as MaterialSpec;
     }
-    let coaStatus: CoaStatus = coa ? "adjunto" : l.coaStatus === "falta" ? "falta" : "no_aplica";
-    if (!coa && spec?.coa_required) coaStatus = "falta";
+    // COA enviado antes por el proveedor: se usa su archivo (ya guardado, con su hash).
+    let previo: { id: string; path: string; sha256: string; media_type: string } | null = null;
+    const previoId = clean(l.coaPrevioId, 64);
+    if (previoId && !coa) {
+      const { data } = await db
+        .from("coas_previos")
+        .select("id, path, sha256, media_type")
+        .eq("id", previoId)
+        .eq("plant_id", plant.id)
+        .maybeSingle();
+      if (!data) throw new CargaError("El COA del proveedor no existe.");
+      previo = data;
+    }
+    const conCoa = Boolean(coa || previo);
+    let coaStatus: CoaStatus = conCoa ? "adjunto" : l.coaStatus === "falta" ? "falta" : "no_aplica";
+    if (!conCoa && spec?.coa_required) coaStatus = "falta";
     if (coa && !COA_TIPOS[coa.mediaType]) throw new CargaError("El COA tiene que ser una foto (JPG, PNG, WEBP) o un PDF.");
     if (coa && coa.bytes.length > COA_MAX_BYTES) throw new CargaError("El COA es muy pesado (máx. 4 MB).", 413);
-    const coaValues = coa ? compararCoa(spec, l.coaValues) : [];
-    if (coa && coaValues.some((v) => v.value === null)) {
+    const coaValues = conCoa ? compararCoa(spec, l.coaValues) : [];
+    if (conCoa && coaValues.some((v) => v.value === null)) {
       throw new CargaError("Copiá del certificado todos los valores que pide la especificación.");
     }
     const coaOutOfSpec = coaValues.some((v) => v.ok === false);
@@ -408,6 +489,8 @@ export async function guardarLectura(
         .upload(path, coa.bytes, { contentType: coa.mediaType, upsert: false });
       if (upErr) throw new CargaError("No se pudo guardar el COA. Probá de nuevo.", 500);
       coaCols = { coa_path: path, coa_sha256: sha, coa_media_type: coa.mediaType };
+    } else if (previo) {
+      coaCols = { coa_path: previo.path, coa_sha256: previo.sha256, coa_media_type: previo.media_type, coa_previo_id: previo.id };
     }
     const lot = clean(l.lot, 100) || null;
     const rejection = accepted ? null : clean(l.rejectionReason);
@@ -435,7 +518,12 @@ export async function guardarLectura(
       coa_out_of_spec: coaOutOfSpec,
       expired_on_arrival: expiredOnArrival,
       ...coaCols,
+      ...envio,
     });
+    if (yaGuardado(error, envio)) return DUPLICADO;
+    if (error?.code === "23505" && /coa_previo/.test(error.message)) {
+      throw new CargaError("Ese COA del proveedor ya se usó en otra recepción.", 409);
+    }
     if (error) throw new CargaError("No se pudo guardar la recepción.", 500);
 
     const fallas = [
@@ -498,7 +586,9 @@ export async function guardarLectura(
       resumen: ev.resumen,
       firmas,
       notes,
+      ...envio,
     });
+    if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
     if (!ev.conforme && def.abreCapa && autoCapa) {

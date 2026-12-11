@@ -159,3 +159,45 @@ En **Carpeta > Link para el inspector**, el DT o el dueño crea un enlace de sol
 
 ### Correo con dominio propio
 El código de avisos por correo ya está (ver "Avisos por correo y WhatsApp"). Falta comprar el dominio, verificarlo en Resend (registros SPF y DKIM en el DNS), cargar `AVISOS_CORREO_REMITENTE` y encender `AVISOS_CORREO_HABILITADOS`.
+
+## Fase 2: lo que hace difícil reemplazar a Delta (desde 2026-12-11)
+Migración: `supabase/migrations/20261217_fase_2.sql` (idempotente, va después de `20261216_fase_1.sql`). Crea el bucket privado `evidencias` (5 MB; JPG, PNG o WEBP). No necesita variables nuevas.
+
+### Trazabilidad y simulacro de retiro (`/trazabilidad`, menú "Lotes")
+- El DT o el dueño carga cada **lote producido** (código, producto, elaboración, vencimiento) con sus **insumos**: se eligen de las recepciones aceptadas de los últimos 120 días o se cargan a mano (stock anterior a Delta). Después carga los **despachos** de ese lote (cliente, contacto, fecha, cantidad, remito).
+- Nada se borra ni se edita: un error se corrige **anulando** con motivo (queda quién y cuándo) y cargando de nuevo. Un lote con despachos activos no se puede anular.
+- **Simulacro de retiro**: se busca un lote de materia prima (con producto o proveedor opcionales) o un lote propio, y Delta muestra en el momento qué lotes lo usaron, a qué clientes se despacharon y un **borrador del aviso a la autoridad sanitaria** para revisar con el DT. "Registrar simulacro" guarda el resultado y el tiempo que llevó (desde la primera búsqueda), o lo marca como retiro real.
+
+### Modo sin conexión para el operario
+- La pantalla del QR registra un service worker (`public/sw.js`) que guarda una copia de los QR ya abiertos. Si no hay señal, la lectura queda **guardada en el teléfono** (cola en `localStorage`, hasta 50) y se sube sola al volver la señal o con "Subir ahora".
+- Cada envío lleva un `envio_id` único: si llega dos veces se guarda una sola. Se guarda la hora del teléfono (`hora_telefono`) cuando llega más de un minuto tarde, y la carpeta lo marca "SIN SEÑAL". La hora oficial sigue siendo la del servidor. Lo que tiene más de 72 horas se rechaza.
+- Límites: cada QR tiene que haberse abierto una vez con señal en ese teléfono; sin señal no se pueden cargar fotos (COA ni foto de POES); el PIN queda guardado en el teléfono hasta que se sube la cola.
+
+### Fotos de evidencia
+- **POES**: foto opcional al cargar la limpieza (se guarda con su SHA-256; la carpeta muestra el enlace).
+- **Desvíos (CAPA)**: hasta 10 fotos por desvío, con nota, desde la tarjeta del desvío (por ejemplo, al cerrarlo). No se pueden borrar.
+- Las fotos se ven por `GET /api/evidencia/[poes|capa]/[id]` (solo miembros, enlace firmado de 2 minutos). El hash de las fotos no entra todavía en el hash de los documentos verificables.
+
+### Exportación completa (Ajustes > Exportar todos los datos)
+`GET /api/exportar?plantId=` (DT o dueño) descarga un JSON con la planta, todas sus tablas y la lista de archivos (bucket, ruta y SHA-256). No incluye los hash de PIN ni de tokens.
+
+## Fase 3: proveedores, sensores y lectura de COAs (desde 2026-12-11)
+Migración: `supabase/migrations/20261218_fase_3.sql` (idempotente, va después de `20261217_fase_2.sql`). Todo queda apagado hasta activar su variable.
+
+### Portal de proveedores (`/p/[token]`, `PORTAL_PROVEEDORES_HABILITADO=true`)
+- En Especificaciones > Portal de proveedores, el DT o el dueño crea un **enlace por proveedor** (vence a los 30, 90, 180 o 365 días; se puede revocar). El enlace se muestra una sola vez.
+- El proveedor, sin crear cuenta, sube el **COA de cada entrega** (foto o PDF, producto, lote, vencimiento, fecha de entrega y los valores que pide la especificación). Queda guardado con su SHA-256 y no se puede cambiar ni borrar. Hasta 30 por día por enlace.
+- En la recepción, el operario ve "¿El proveedor ya mandó el COA?": al elegirlo se completan proveedor, producto, lote, vencimiento y valores, y no hace falta sacarle foto (funciona también sin señal). Cada COA del proveedor se usa en una sola recepción, y sigue disponible 45 días.
+- El panel lista los COAs recibidos de los últimos 60 días, con el certificado (`GET /api/coa-previo/[id]`, solo miembros) y si ya se usó en una recepción.
+
+### Sensores de temperatura (`SENSORES_HABILITADOS=true`)
+- En Ajustes > Sensores de temperatura se conecta un equipo a un punto de control de temperatura. Se genera una clave que se muestra una sola vez y se carga en el equipo.
+- El equipo manda `POST /api/sensores/lecturas` con `Authorization: Bearer <clave>` y `{"temperatura": 3.8}`, o `{"lecturas": [{"id": "<uuid>", "temperatura": 3.8, "medidoEn": "<ISO>"}]}` para mandar varias (hasta 100 por envío y 500 por hora). Con `id` no se duplican; con `medidoEn` atrasado se guarda la hora del equipo aparte, como en el modo sin conexión.
+- Las lecturas entran como registros de temperatura con origen "sensor" (la carpeta las marca SENSOR). Si una sale de rango, se abre un desvío y se avisa; mientras siga abierto uno del mismo punto en las últimas 12 horas, no se abre otro.
+
+### Lectura de COAs con IA (`COA_IA_HABILITADA=true` y `ANTHROPIC_API_KEY`)
+- Botón "Leer los valores con IA" en la recepción y "Completar los valores con IA" en el portal del proveedor. Propone lote, vencimiento y los valores de la especificación; quien carga los revisa contra el certificado antes de guardar. `POST /api/coa/leer` no guarda el archivo.
+- Límite: 30 lecturas por hora por planta (tabla `coa_lecturas_ia`, que cuenta cada intento).
+
+### Avisos por WhatsApp
+Ya estaban programados (ver "Avisos por correo y WhatsApp"); siguen apagados hasta crear la cuenta en Meta y activar `AVISOS_WHATSAPP_HABILITADOS`.
