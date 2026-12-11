@@ -96,3 +96,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - La migración pasa a `20261214_avisos.sql`: los destinatarios tienen correo, WhatsApp o los dos, y la cola se llama `avisos_enviados`, con una fila por destinatario y canal. Como no estaba aplicada, se reescribió en lugar de agregar otra.
   - Ajustes > **Avisos por correo y WhatsApp**: campo de correo, Probar manda por cada canal encendido, y los últimos avisos muestran el canal.
   - Sin aplicar ni desplegar: requiere OK de Ramiro, la cuenta de Resend y un dominio verificado para mandar a clientes (ver README).
+
+## 2026-12-11 (fase 1 para las primeras plantas)
+- **[Claude]** Pedido de Ramiro: "Programar fase 1" (sección 3 del informe de puntos flojos y mejoras). Precio decidido por Ramiro el mismo día: USD 30 por planta por mes.
+  - Migración `supabase/migrations/20261216_fase_1.sql` (idempotente, probada en Postgres 16 local): seis tipos BPM nuevos en `checkpoints` y tabla `bpm_logs` (append-only, hora del servidor, valida planta y tipo); CAPAs con `source` `bpm_alert`; plan en `plants` (`rubro`, `plan_estado`, `prueba_hasta`, `mp_preapproval_id`); tablas `plan_eventos` (inmutable), `altas_intentos`, `inspection_links` y `inspection_link_views`.
+  - **Registros BPM**: plagas, agua, calibración de termómetros, capacitaciones con firma por PIN de cada asistente, cambio de línea con alérgenos y carnets de manipulador. Formulario del operario, tablero, "Qué falta", informe, carpeta (sección 6) y documentos verificables (hash versión 3; los documentos anteriores se siguen verificando con su versión).
+  - **Link temporal para el inspector** (`/i/<token>`): solo lectura, vence (48 h por defecto, 7 días como máximo), revocable, registra cada apertura.
+  - **Prueba gratis** (`/registro`, `POST /api/registro`) con plantillas por rubro, límites por IP y por día, y planta de ejemplo opcional en solo lectura. Los usuarios de solo lectura ya no ven los emails de otros usuarios.
+  - **Cobro con Mercado Pago** (`/plan`, `/api/suscripcion`, `/api/mercadopago/webhook`): suscripción mensual en pesos con verificación de firma del webhook. Franja en el panel con los días de prueba o el estado del pago.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

@@ -14,15 +14,9 @@ import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
 import { BPM, esBpm, limitesBpmTexto } from "@/lib/bpm";
 import { conMeta, TIPO_AYUDA, TIPO_LABEL, TIPOS, usaRango } from "@/lib/puntos";
+import { POES_SUGERIDO } from "@/lib/plantillas";
 import type { Checkpoint, ControlType, Frequency, MemberRole } from "@/lib/types";
 
-const POES_SUGERIDO = [
-  "Pisos y zócalos limpios",
-  "Superficies de trabajo limpias y desinfectadas",
-  "Utensilios lavados y guardados",
-  "Desagües limpios y sin olores",
-  "Sin restos de producción ni plagas visibles",
-];
 
 interface PuntoForm {
   id?: string;

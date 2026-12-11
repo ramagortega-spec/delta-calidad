@@ -129,3 +129,33 @@ Delta avisa al DT, al dueño o al encargado cuando se abre un desvío (fuera de 
 - El recordatorio incluye los puntos diarios con registros pendientes, los semanales de viernes a domingo y los mensuales en los últimos 5 días del mes. Si no falta nada, no se manda.
 - El correo dice lo mismo que la plantilla de WhatsApp, con un enlace al tablero (desvío) o a Pendientes (recordatorio).
 - Ajustes muestra los últimos 20 avisos con su canal y su estado.
+
+## Fase 1 para las primeras plantas (desde 2026-12-11)
+Migración: `supabase/migrations/20261216_fase_1.sql` (idempotente, va después de `20261214_avisos.sql`). Todo lo nuevo queda **apagado** hasta configurar sus variables.
+
+### Registros BPM que faltaban
+Seis tipos nuevos de punto de control, con formulario QR + PIN, tablero ("Otros BPM"), informe del DT, carpeta de inspección (sección 6, Res. GMC 80/96) y documentos verificables (versión de hash 3): control de plagas, control de agua (cloro libre), calibración de termómetros, capacitaciones (firma cada asistente con su PIN; los que no tienen PIN se anotan por nombre), limpieza por cambio de línea con alérgenos y carnets de manipulador (no se guarda el DNI). Los no conformes de plagas, agua, calibración y alérgenos abren CAPA. Se guardan en `bpm_logs`, sin cambios ni borrados posibles. Los valores sugeridos (por ejemplo, cloro libre mínimo 0,2 mg/L o tolerancia de calibración de 1 °C) son un punto de partida para revisar con el DT.
+
+### Link temporal para el inspector
+En **Carpeta > Link para el inspector**, el DT o el dueño crea un enlace de solo lectura a los registros de un período (7, 15, 30 o 90 días), que vence a las 24, 48 (por defecto), 72 horas o 7 días y se puede revocar. El enlace se muestra una sola vez; la base guarda solo su hash y cada vez que se abre. La página `/i/<token>` no muestra archivos adjuntos ni datos de los operarios más allá de su nombre.
+
+### Prueba gratis sin SQL (`/registro`)
+- Se enciende con `PRUEBA_GRATIS_HABILITADA=true`. `PRUEBA_DIAS` fija los días (30 por defecto, de 7 a 90).
+- Crea el usuario (DT o dueño), la planta con los puntos de control típicos de su rubro (pastas, lácteos, panificados, carnes u otro, en `src/lib/plantillas.ts`) y entra al panel en Ajustes. Las temperaturas de las plantillas son sugerencias.
+- Límites: 5 intentos por hora por IP y `ALTAS_MAX_DIA` altas por día en total (40 por defecto). IP y email se guardan solo como hash.
+- `PRUEBA_PLANTA_DEMO` (opcional): slug de una planta de ejemplo (por ejemplo la de `supabase/seed/demo_planta.sql`) que los usuarios de prueba ven en solo lectura. Los usuarios de solo lectura ya no ven los emails de los demás.
+- El usuario queda confirmado sin validar el email (todavía no hay dominio para mandar correos). Cuando haya dominio conviene pasar a confirmación por correo.
+- Cuando vence la prueba no se bloquea nada: el panel muestra la franja "Tu prueba gratis terminó" con el enlace al plan.
+
+### Cobro con Mercado Pago (`/plan`)
+- Precio decidido: **USD 30 por planta por mes**, operarios ilimitados. Mercado Pago cobra en pesos, así que el monto mensual en ARS va en `PRECIO_PLANTA_ARS` y se actualiza a mano. Las suscripciones ya creadas mantienen su monto.
+- El DT o el dueño toca **Pagar con Mercado Pago**: Delta crea una suscripción mensual (`POST /preapproval`, sin plan asociado, estado `pending`) y lo manda a pagar. El email tiene que ser el de su cuenta de Mercado Pago.
+- `POST /api/mercadopago/webhook` recibe las notificaciones `subscription_preapproval`, verifica la firma (`x-signature`) con `MERCADOPAGO_WEBHOOK_SECRET` y lee el estado de la API. Cada cambio queda en `plan_eventos`. Al volver de Mercado Pago, `/plan` también consulta el estado.
+- Lo que hay que crear (una sola vez):
+  1. Una cuenta de Mercado Pago de vendedor para Delta.
+  2. En *Tus integraciones*, una aplicación; copiar el *Access Token* de producción a `MERCADOPAGO_ACCESS_TOKEN` (para probar, usar primero las credenciales y usuarios de prueba).
+  3. En la aplicación, *Webhooks*: URL `https://<dominio>/api/mercadopago/webhook`, evento *Planes y suscripciones*; copiar la clave secreta a `MERCADOPAGO_WEBHOOK_SECRET`.
+  4. `PRECIO_PLANTA_ARS` con el monto mensual en pesos.
+
+### Correo con dominio propio
+El código de avisos por correo ya está (ver "Avisos por correo y WhatsApp"). Falta comprar el dominio, verificarlo en Resend (registros SPF y DKIM en el DNS), cargar `AVISOS_CORREO_REMITENTE` y encender `AVISOS_CORREO_HABILITADOS`.

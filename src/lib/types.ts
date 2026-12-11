@@ -23,7 +23,12 @@ export interface Plant {
   technical_director: string | null;
   rne: string | null;
   created_at: string;
+  rubro?: string | null;
+  plan_estado?: PlanEstado;
+  prueba_hasta?: string | null;
 }
+
+export type PlanEstado = "manual" | "prueba" | "pendiente" | "activa" | "pausada" | "cancelada";
 
 export interface Checkpoint {
   id: string;

@@ -5,6 +5,30 @@ import { usePathname } from "next/navigation";
 import { ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 
+/** Franja con el estado del plan de la planta elegida (prueba, pago pendiente, pausado). */
+function AvisoPlan() {
+  const pathname = usePathname();
+  const { plant, canWrite } = usePlant();
+  if (!plant || pathname === "/plan") return null;
+  const estado = plant.plan_estado;
+  let texto: string | null = null;
+  if (estado === "prueba" && plant.prueba_hasta) {
+    const dias = Math.ceil((new Date(plant.prueba_hasta).getTime() - Date.now()) / 86400_000);
+    texto = dias > 0 ? `Prueba gratis: ${dias === 1 ? "queda 1 día" : `quedan ${dias} días`}.` : "Tu prueba gratis terminó.";
+  } else if (estado === "pendiente") texto = "Falta confirmar el pago del plan en Mercado Pago.";
+  else if (estado === "pausada") texto = "El cobro del plan está pausado en Mercado Pago.";
+  else if (estado === "cancelada") texto = "El plan de esta planta está cancelado.";
+  if (!texto) return null;
+  const clase = "block bg-sky-50 px-4 py-2 text-center text-sm text-sky-900";
+  return canWrite ? (
+    <Link href="/plan" className={`${clase} hover:bg-sky-100`}>
+      {texto} <span className="font-semibold underline">Ver plan</span>
+    </Link>
+  ) : (
+    <p className={clase}>{texto}</p>
+  );
+}
+
 export function Navbar() {
   const pathname = usePathname();
   const { plants, plant, selectPlant, userEmail, signOut, mustChangePassword } = usePlant();
@@ -80,6 +104,7 @@ export function Navbar() {
           </button>
         </nav>
       </div>
+      <AvisoPlan />
       {mustChangePassword && pathname !== "/cuenta" && (
         <Link href="/cuenta" className="block bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 hover:bg-amber-100">
           Estás usando una contraseña temporal. <span className="font-semibold underline">Cambiala acá</span>.
