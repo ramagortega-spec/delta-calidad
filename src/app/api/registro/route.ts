@@ -10,6 +10,7 @@ import { envVar } from "@/lib/env";
 import { pruebaDias, pruebaGratisHabilitada, pruebaPlantaDemo } from "@/lib/flags";
 import { codigoQr, conMeta } from "@/lib/puntos";
 import { esRubro, plantilla, RUBROS } from "@/lib/plantillas";
+import { LEGAL_VERSION } from "@/lib/legal";
 import type { MemberRole } from "@/lib/types";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,6 +62,11 @@ export async function POST(req: Request) {
   }
   if (!planta) return NextResponse.json({ error: "Poné el nombre de la planta" }, { status: 400 });
   if (!esRubro(rubro)) return NextResponse.json({ error: "Elegí el rubro" }, { status: 400 });
+  if (body?.acepta !== true) {
+    return NextResponse.json({ error: "Para crear la cuenta tenés que aceptar los Términos y la Política de privacidad" }, { status: 400 });
+  }
+  // Constancia de aceptación: versión del texto y hora del servidor.
+  const terminos = { terminos_version: LEGAL_VERSION, terminos_aceptados_en: new Date().toISOString() };
 
   const db = getSupabaseAdmin();
 
@@ -78,7 +84,7 @@ export async function POST(req: Request) {
   }
   if ((hoy ?? 0) >= maxPorDia()) {
     return NextResponse.json(
-      { error: "Hoy ya se abrieron muchas cuentas de prueba. Escribinos y te damos de alta a mano." },
+      { error: "Hoy ya se abrieron muchas cuentas de prueba. Probá de nuevo mañana o escribinos y te damos de alta a mano." },
       { status: 429 }
     );
   }
@@ -93,7 +99,7 @@ export async function POST(req: Request) {
     email,
     password,
     email_confirm: true,
-    user_metadata: { display_name: nombre, origen: "prueba" },
+    user_metadata: { display_name: nombre, origen: "prueba", ...terminos },
   });
   if (userErr || !creado?.user) {
     const existe = userErr?.status === 422 || /already|registered|exists/i.test(userErr?.message ?? "");
@@ -185,7 +191,13 @@ export async function POST(req: Request) {
     plant_id: plantId,
     origen: "alta",
     estado: "prueba",
-    detalle: { rubro, rol, prueba_hasta: pruebaHasta, rubro_nombre: RUBROS.find((r) => r.id === rubro)?.nombre },
+    detalle: {
+      rubro,
+      rol,
+      prueba_hasta: pruebaHasta,
+      rubro_nombre: RUBROS.find((r) => r.id === rubro)?.nombre,
+      ...terminos,
+    },
   });
   if (intento?.id) await db.from("altas_intentos").update({ ok: true }).eq("id", intento.id);
 

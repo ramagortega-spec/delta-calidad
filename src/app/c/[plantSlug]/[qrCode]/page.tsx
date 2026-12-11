@@ -21,6 +21,7 @@ import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
 import { comprimirCoa } from "@/lib/comprimir-coa";
 import { descartar, encolar, esErrorDeRed, leerCola, subirCola, type Pendiente } from "@/lib/cola-sin-conexion";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
+import { supabase } from "@/lib/supabase";
 
 type CoaPrevioOpcion = {
   id: string;
@@ -103,6 +104,12 @@ export default function OperatorQrPage() {
   // Carga sin conexión
   const [cola, setCola] = useState<Pendiente[]>([]);
   const [guardadoSinSenal, setGuardadoSinSenal] = useState(false);
+
+  // El atajo "Tablero" solo tiene sentido para el DT que entró desde el panel; el operario no tiene usuario.
+  const [conSesion, setConSesion] = useState(false);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setConSesion(Boolean(data.session))).catch(() => setConSesion(false));
+  }, []);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -491,12 +498,14 @@ export default function OperatorQrPage() {
             </span>
             <span className="text-sm font-semibold text-slate-900">Delta · Carga QR</span>
           </div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Tablero
-          </Link>
+          {conSesion && (
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Tablero
+            </Link>
+          )}
         </div>
       </div>
 

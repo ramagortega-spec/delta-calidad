@@ -125,3 +125,15 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - La exportación incluye las tablas y archivos nuevos.
   - Variables nuevas, apagadas por defecto: `PORTAL_PROVEEDORES_HABILITADO`, `SENSORES_HABILITADOS`, `COA_IA_HABILITADA`.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (terminación profesional)
+- **[Claude]** Pulido para que una planta que prueba Delta por primera vez la vea terminada (pedido de Ramiro: "seguí trabajando en el programa, que sea profesional"):
+  - **Página de inicio pública** (`/inicio`): quien entra a `/` sin sesión ve qué es Delta, cómo funciona, funciones, carpeta verificable, precio (USD 30 por planta por mes), preguntas frecuentes y el botón de prueba gratis o de contacto. Con sesión, `/` sigue siendo el tablero. Sin testimonios ni logos de clientes.
+  - **Términos y Privacidad** (`/terminos`, `/privacidad`): borradores según Ley 25.326 y Ley 24.240, con los proveedores que usa Delta. El alta de prueba exige aceptarlos y guarda la versión y la hora (`user_metadata` y `plan_eventos`). Versión en `src/lib/legal.ts`. Faltan los datos del titular y la revisión de un abogado.
+  - **Recuperar contraseña** (`/restablecer`) y enlace "¿La olvidaste?" en el login; el login enlaza también a la prueba gratis.
+  - **Contacto comercial** por variables `CONTACTO_EMAIL` y `CONTACTO_WHATSAPP`: aparece en el inicio, en el alta cerrada y en el pie. Sin variables, no se muestra.
+  - **Primeros pasos** en el tablero para plantas nuevas (puntos, operarios, carteles QR, primer registro) y estado vacío sin puntos de control. Errores del tablero en lenguaje claro; "Sin token" pasa a "QR no disponible".
+  - Páginas de error 404 y de error inesperado en español; ícono, manifiesto para agregar Delta a la pantalla de inicio del celular, títulos de pestaña por sección y vista previa al compartir el enlace.
+  - Encabezados de seguridad (HSTS, nosniff, sin iframes de terceros, cámara solo para el propio sitio).
+  - Barra del panel con etiquetas accesibles, acceso a "Mi cuenta" y desplazamiento horizontal en el celular. El atajo "Tablero" de la pantalla del QR solo aparece con sesión iniciada.
+  - Sin migraciones.
