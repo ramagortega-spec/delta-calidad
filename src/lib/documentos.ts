@@ -225,7 +225,7 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
   const pVig = (p: PoesLog) => poesVigente.get(p.id) ?? p;
   const recConObs = (x: ReceptionLog) =>
     !x.accepted || !x.transport_ok || !x.packaging_ok || !x.label_ok || x.temp_out_of_range ||
-    Boolean(x.coa_out_of_spec) || Boolean(x.expired_on_arrival) || x.coa_status === "falta";
+    Boolean(x.coa_out_of_spec) || Boolean(x.expired_on_arrival);
 
   const puntos: FilaCumplimiento[] = r.checkpoints
     .filter((cp) => cp.active && cp.control_type !== "capa")

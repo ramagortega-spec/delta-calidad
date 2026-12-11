@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 
 export function Navbar() {
@@ -16,6 +16,7 @@ export function Navbar() {
     { href: "/especificaciones", label: "COAs", icon: FlaskConical },
     { href: "/auditoria", label: "Carpeta", icon: FileText },
     { href: "/qr", label: "QR", icon: QrCode },
+    { href: "/configuracion", label: "Ajustes", icon: Settings },
   ];
 
   return (
@@ -57,6 +58,7 @@ export function Navbar() {
               <Link
                 key={href}
                 href={href}
+                title={label}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                   active
                     ? "bg-emerald-50 text-emerald-700"

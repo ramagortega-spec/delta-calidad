@@ -20,7 +20,7 @@ import { supabase } from "@/lib/supabase";
 import { usePlant } from "@/components/PlantProvider";
 import { AmendmentForm } from "@/components/AmendmentForm";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
-import { formatDateTimeAR, isToday, momentoControl } from "@/lib/format";
+import { formatDateTimeAR, isToday, momentoControl, ordenPuntos } from "@/lib/format";
 import { PERIOD_LABEL, estadoPunto } from "@/lib/agenda";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import CoaCelda from "@/components/CoaCelda";
@@ -113,7 +113,7 @@ export default function DashboardPage() {
         fetchAmendments<PoesLog>(supabase, "poes_logs", poes.map((p) => p.id)),
       ]);
 
-      setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
+      setCheckpoints(((cpRes.data ?? []) as Checkpoint[]).sort(ordenPuntos));
       setTempLogs(temps);
       setPoesLogs(poes);
       setTempAmend(latestAmendments(tempA));
@@ -177,6 +177,7 @@ export default function DashboardPage() {
   const effPoes = (p: PoesLog) => poesAmend.get(p.id) ?? p;
   const tempsToday = tempLogs.filter((t) => isToday(momentoControl(t)));
   const poesToday = poesLogs.filter((p) => isToday(momentoControl(p)));
+  const recsToday = recepciones.filter((r) => isToday(r.recorded_at)).length;
   const alertsCount = tempLogs.filter((t) => effTemp(t).is_out_of_range).length;
   const openCapas = capas.filter((c) => c.status !== "cerrada");
 
@@ -190,7 +191,7 @@ export default function DashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                MVP Planta Activa
+                Planta activa
               </span>
               {plant?.rne && (
                 <span className="text-xs font-medium text-slate-500">{plant.rne}</span>
@@ -245,10 +246,10 @@ export default function DashboardPage() {
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900">
-              {tempsToday.length + poesToday.length}
+              {tempsToday.length + poesToday.length + recsToday}
             </p>
             <p className="text-xs text-slate-500">
-              {tempsToday.length} temp. · {poesToday.length} POES
+              {tempsToday.length} temp. · {poesToday.length} POES · {recsToday} recep.
             </p>
           </div>
 
@@ -286,8 +287,8 @@ export default function DashboardPage() {
             <h2 className="text-base font-semibold text-slate-900">
               Semáforo diario por equipo / sector
             </h2>
-            <span className="text-xs text-slate-500">
-              Tocá &ldquo;Cargar registro&rdquo; para simular el escaneo QR del operario
+            <span className="hidden text-xs text-slate-500 sm:inline">
+              &ldquo;Cargar registro&rdquo; abre el mismo formulario que el QR del sector
             </span>
           </div>
 

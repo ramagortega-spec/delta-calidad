@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { ExternalLink, Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
+import { ordenPuntos } from "@/lib/format";
 import type { Checkpoint } from "@/lib/types";
 import { usePlant } from "@/components/PlantProvider";
 
@@ -72,7 +73,7 @@ export default function QrPostersPage() {
         }
         if (!tokenBody.tokens) throw new Error("No se pudieron firmar los QR: el servidor no devolvió tokens.");
         const tokens = tokenBody.tokens;
-        const list = (cps ?? []) as Checkpoint[];
+        const list = ((cps ?? []) as Checkpoint[]).sort(ordenPuntos);
         if (list.length === 0) throw new Error("Esta planta no tiene puntos de control activos.");
 
         const enriched = await Promise.all(

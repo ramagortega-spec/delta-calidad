@@ -95,10 +95,18 @@ export function cumplimiento(
   const meta = Math.max(0, cp.daily_target ?? 0);
   const hoy = diaAR(ahora);
   const enCurso = clavePeriodo(freq, ahora.toISOString());
+  // Un punto creado a mitad de mes no debe nada de antes de existir. Si hay registros anteriores a
+  // su alta (por ejemplo, historia cargada en una demo), manda el primer registro.
+  let alta = cp.created_at ? diaAR(new Date(cp.created_at)) : null;
+  for (const m of momentos) {
+    const d = diaAR(new Date(m));
+    if (alta && d < alta) alta = d;
+  }
+  const primerPeriodo = alta ? clavePeriodo(freq, inicioDiaAR(alta)) : null;
   const claves = new Set<string>();
   for (let t = Date.parse(`${desde}T12:00:00Z`); t <= Date.parse(`${hasta}T12:00:00Z`); t += DAY_MS) {
     const k = clavePeriodo(freq, inicioDiaAR(new Date(t).toISOString().slice(0, 10)));
-    if (k >= desde && k <= hasta && k <= hoy) claves.add(k);
+    if (k >= desde && k <= hasta && k <= hoy && (!primerPeriodo || k >= primerPeriodo)) claves.add(k);
   }
   const porPeriodo = new Map<string, number>();
   for (const m of momentos) {

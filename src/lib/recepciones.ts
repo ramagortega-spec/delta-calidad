@@ -11,11 +11,19 @@ export function fallasRecepcion(r: ReceptionLog): string[] {
   ].filter(Boolean) as string[];
 }
 
+/** Límites de un parámetro: "4.8 a 5.6", "máx. 100 UFC/g", "mín. 26 %". */
+export function limitesTexto(p: { min: number | null; max: number | null; unit: string | null }): string {
+  const u = p.unit ? ` ${p.unit}` : "";
+  if (p.min !== null && p.max !== null) return `${p.min} a ${p.max}${u}`;
+  if (p.max !== null) return `máx. ${p.max}${u}`;
+  return `mín. ${p.min}${u}`;
+}
+
 /** Valores del COA que no cumplen la especificación, como texto corto. */
 export function coaFueraTexto(r: ReceptionLog): string {
   return (r.coa_values ?? [])
     .filter((v) => v.ok === false)
-    .map((v) => `${v.name} ${v.value}${v.unit ? ` ${v.unit}` : ""} (${v.min ?? "—"} a ${v.max ?? "—"})`)
+    .map((v) => `${v.name} ${v.value}${v.unit ? ` ${v.unit}` : ""} (${limitesTexto(v)})`)
     .join("; ");
 }
 

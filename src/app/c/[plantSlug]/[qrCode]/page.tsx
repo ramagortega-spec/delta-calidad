@@ -14,6 +14,7 @@ import {
   Thermometer,
   Truck,
 } from "lucide-react";
+import { limitesTexto } from "@/lib/recepciones";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
 
 type SpecOpcion = {
@@ -41,12 +42,6 @@ async function comprimirCoa(file: File): Promise<Blob> {
   }
 }
 
-function rangoTexto(p: SpecParameter) {
-  const u = p.unit ? ` ${p.unit}` : "";
-  if (p.min !== null && p.max !== null) return `${p.min} a ${p.max}${u}`;
-  if (p.min !== null) return `mín. ${p.min}${u}`;
-  return `máx. ${p.max}${u}`;
-}
 
 export default function OperatorQrPage() {
   const params = useParams<{ plantSlug: string; qrCode: string }>();
@@ -734,7 +729,7 @@ export default function OperatorQrPage() {
                         <div key={i} className="flex items-center gap-2">
                           <div className="flex-1">
                             <p className="text-sm text-slate-800">{p.name}</p>
-                            <p className="text-xs text-slate-500">Especificación: {rangoTexto(p)}</p>
+                            <p className="text-xs text-slate-500">Especificación: {limitesTexto(p)}</p>
                           </div>
                           <input
                             type="text"

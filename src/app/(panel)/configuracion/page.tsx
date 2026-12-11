@@ -1,0 +1,525 @@
+"use client";
+
+// Ajustes de la planta: puntos de control y operarios, sin tocar SQL.
+// El tipo de control y el código del QR quedan fijos al crear el punto (los registros y los
+// carteles dependen de ellos). Nada se borra: se desactiva.
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { KeyRound, MapPin, Plus, Trash2, UserRound } from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { usePlant } from "@/components/PlantProvider";
+import { supabase } from "@/lib/supabase";
+import { formatDateAR, ordenPuntos } from "@/lib/format";
+import { FREQUENCY_LABEL } from "@/lib/agenda";
+import type { Checkpoint, ControlType, Frequency } from "@/lib/types";
+
+const TIPO_LABEL: Record<ControlType, string> = {
+  temperature: "Temperatura",
+  poes: "POES / limpieza",
+  reception: "Recepción de materias primas",
+  capa: "Reporte de desvíos",
+};
+
+const TIPO_AYUDA: Record<ControlType, string> = {
+  temperature: "Cámaras, heladeras, freezers, hornos o producto. El operario carga la temperatura con su PIN.",
+  poes: "Lista de verificación de limpieza y desinfección de un sector.",
+  reception: "Ingreso de mercadería con COA del proveedor, vencimiento, rótulo y temperatura.",
+  capa: "QR general para que cualquiera reporte un problema (no tiene meta).",
+};
+
+const POES_SUGERIDO = [
+  "Pisos y zócalos limpios",
+  "Superficies de trabajo limpias y desinfectadas",
+  "Utensilios lavados y guardados",
+  "Desagües limpios y sin olores",
+  "Sin restos de producción ni plagas visibles",
+];
+
+interface PuntoForm {
+  id?: string;
+  name: string;
+  controlType: ControlType;
+  minTemp: string;
+  maxTemp: string;
+  items: string[];
+  target: string;
+  frequency: Frequency;
+  active: boolean;
+}
+
+interface Operario {
+  id: string;
+  name: string;
+  active: boolean;
+  created_at: string;
+}
+
+const rango = (cp: Checkpoint) => {
+  if (cp.min_temp === null && cp.max_temp === null) return "—";
+  if (cp.min_temp !== null && cp.max_temp !== null) return `${cp.min_temp} a ${cp.max_temp} °C`;
+  return cp.min_temp !== null ? `mín. ${cp.min_temp} °C` : `máx. ${cp.max_temp} °C`;
+};
+
+const input = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
+
+export default function ConfiguracionPage() {
+  const { plant, canWrite } = usePlant();
+  const [puntos, setPuntos] = useState<Checkpoint[]>([]);
+  const [operarios, setOperarios] = useState<Operario[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<PuntoForm | null>(null);
+  const [opNombre, setOpNombre] = useState("");
+  const [opPin, setOpPin] = useState("");
+  const [opForm, setOpForm] = useState(false);
+
+  const cargar = useCallback(async () => {
+    if (!plant) return;
+    setLoading(true);
+    const [cps, ops] = await Promise.all([
+      supabase.from("checkpoints").select("*").eq("plant_id", plant.id).order("control_type").order("name"),
+      fetch(`/api/configuracion/operarios?plantId=${plant.id}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => ({ error: "No se pudieron leer los operarios" })),
+    ]);
+    setPuntos(((cps.data ?? []) as Checkpoint[]).sort((a, b) => Number(b.active) - Number(a.active) || ordenPuntos(a, b)));
+    setOperarios(Array.isArray(ops.operarios) ? ops.operarios : []);
+    setError(cps.error ? "No se pudieron leer los puntos de control." : ops.error ?? null);
+    setLoading(false);
+  }, [plant]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const nuevo = (tipo: ControlType) =>
+    setForm({
+      name: "",
+      controlType: tipo,
+      minTemp: tipo === "temperature" ? "0" : "",
+      maxTemp: tipo === "temperature" ? "5" : "",
+      items: tipo === "poes" ? [...POES_SUGERIDO] : [],
+      target: tipo === "temperature" ? "2" : "1",
+      frequency: "diaria",
+      active: true,
+    });
+
+  const editar = (cp: Checkpoint) =>
+    setForm({
+      id: cp.id,
+      name: cp.name,
+      controlType: cp.control_type,
+      minTemp: cp.min_temp === null ? "" : String(cp.min_temp),
+      maxTemp: cp.max_temp === null ? "" : String(cp.max_temp),
+      items: Array.isArray(cp.checklist_items) ? [...cp.checklist_items] : [],
+      target: String(cp.daily_target || 1),
+      frequency: cp.frequency ?? "diaria",
+      active: cp.active,
+    });
+
+  const guardarPunto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!plant || !form) return;
+    setSaving(true);
+    setError(null);
+    const r = await fetch("/api/configuracion/puntos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, ...form, checklistItems: form.items }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo guardar");
+      return;
+    }
+    setAviso(form.id ? "Punto de control actualizado." : `Punto creado. Imprimí su cartel desde QR (código ${j.qr_code}).`);
+    setForm(null);
+    cargar();
+  };
+
+  const crearOperario = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!plant) return;
+    setSaving(true);
+    setError(null);
+    const r = await fetch("/api/configuracion/operarios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, name: opNombre, pin: opPin }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo crear el operario");
+      return;
+    }
+    setAviso(`${opNombre.trim()} ya puede firmar con su PIN.`);
+    setOpNombre("");
+    setOpPin("");
+    setOpForm(false);
+    cargar();
+  };
+
+  const [aDesactivar, setADesactivar] = useState<string | null>(null);
+
+  const desactivarOperario = async (op: Operario) => {
+    if (!plant) return;
+    setADesactivar(null);
+    setError(null);
+    const r = await fetch("/api/configuracion/operarios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, id: op.id }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo actualizar");
+      return;
+    }
+    setAviso(`${op.name} ya no puede firmar registros.`);
+    cargar();
+  };
+
+  const usaRango = form && (form.controlType === "temperature" || form.controlType === "reception");
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Navbar />
+      <main className="mx-auto max-w-5xl space-y-8 px-4 py-6 sm:px-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ajustes de la planta</h1>
+          <p className="max-w-2xl text-sm text-slate-600">
+            Puntos de control (cada uno con su QR) y operarios que firman con PIN.
+            {!canWrite && " Tu usuario es de solo lectura: podés ver, pero no cambiar."}
+          </p>
+        </div>
+
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        {aviso && !error && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{aviso}</div>
+        )}
+
+        {/* Puntos de control */}
+        <section>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <MapPin className="h-5 w-5 text-slate-500" /> Puntos de control
+            </h2>
+            {canWrite && !form && (
+              <div className="flex flex-wrap gap-2">
+                {(["temperature", "poes", "reception", "capa"] as ControlType[]).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      setAviso(null);
+                      nuevo(t);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> {TIPO_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {form && (
+            <form onSubmit={guardarPunto} className="mb-4 space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {form.id ? "Editar" : "Nuevo"}: {TIPO_LABEL[form.controlType]}
+                </p>
+                <p className="text-xs text-slate-500">{TIPO_AYUDA[form.controlType]}</p>
+              </div>
+              <label className="block text-sm">
+                <span className="font-semibold text-slate-800">Nombre *</span>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder={
+                    form.controlType === "temperature"
+                      ? "Ej. Cámara de producto terminado"
+                      : form.controlType === "poes"
+                        ? "Ej. Sala de elaboración"
+                        : form.controlType === "reception"
+                          ? "Ej. Recepción de refrigerados"
+                          : "Ej. Reporte de desvíos"
+                  }
+                  className={input}
+                />
+              </label>
+
+              {usaRango && (
+                <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                  <label className="text-sm">
+                    <span className="font-semibold text-slate-800">Mín. °C</span>
+                    <input value={form.minTemp} onChange={(e) => setForm({ ...form, minTemp: e.target.value })} inputMode="decimal" className={input} />
+                  </label>
+                  <label className="text-sm">
+                    <span className="font-semibold text-slate-800">Máx. °C</span>
+                    <input value={form.maxTemp} onChange={(e) => setForm({ ...form, maxTemp: e.target.value })} inputMode="decimal" className={input} />
+                  </label>
+                  {form.controlType === "reception" && (
+                    <p className="col-span-2 text-xs text-slate-500">
+                      Solo si recibe refrigerados o congelados. Sin rango, la temperatura es opcional.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {form.controlType === "poes" && (
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">Ítems a verificar *</p>
+                  <div className="mt-2 space-y-2">
+                    {form.items.map((it, i) => (
+                      <div key={i} className="flex gap-2">
+                        <input
+                          value={it}
+                          onChange={(e) => setForm({ ...form, items: form.items.map((x, j) => (j === i ? e.target.value : x)) })}
+                          className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, items: form.items.filter((_, j) => j !== i) })}
+                          className="px-2 text-slate-400 hover:text-red-600"
+                          aria-label="Quitar ítem"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, items: [...form.items, ""] })}
+                    className="mt-2 text-xs font-semibold text-emerald-700 hover:underline"
+                  >
+                    + Agregar ítem
+                  </button>
+                  {form.id && (
+                    <p className="mt-1 text-xs text-slate-500">Los POES ya cargados conservan los ítems que tenían.</p>
+                  )}
+                </div>
+              )}
+
+              {form.controlType !== "capa" && (
+                <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                  <label className="text-sm">
+                    <span className="font-semibold text-slate-800">Registros esperados</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={48}
+                      value={form.target}
+                      onChange={(e) => setForm({ ...form, target: e.target.value })}
+                      className={input}
+                    />
+                  </label>
+                  <label className="text-sm">
+                    <span className="font-semibold text-slate-800">Cada</span>
+                    <select
+                      value={form.frequency}
+                      onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}
+                      className={`${input} bg-white`}
+                    >
+                      <option value="diaria">día</option>
+                      <option value="semanal">semana</option>
+                      <option value="mensual">mes</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+
+              {form.id && (
+                <label className="inline-flex items-center gap-2 text-sm text-slate-800">
+                  <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
+                  Activo (si lo desactivás, su QR deja de aceptar registros y no cuenta en el cumplimiento)
+                </label>
+              )}
+
+              <div className="flex gap-2">
+                <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  {saving ? "Guardando…" : "Guardar"}
+                </button>
+                <button type="button" onClick={() => setForm(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th className="px-4 py-2">Punto</th>
+                  <th className="px-4 py-2">Tipo</th>
+                  <th className="px-4 py-2">Rango</th>
+                  <th className="px-4 py-2">Meta</th>
+                  <th className="px-4 py-2">Código QR</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {puntos.map((cp) => (
+                  <tr key={cp.id} className={cp.active ? "" : "text-slate-400"}>
+                    <td className="px-4 py-2.5 font-medium">
+                      {cp.name}
+                      {!cp.active && <span className="ml-2 text-xs font-normal">(inactivo)</span>}
+                      {cp.control_type === "poes" && (
+                        <span className="block text-xs font-normal text-slate-500">{cp.checklist_items?.length ?? 0} ítems</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5">{TIPO_LABEL[cp.control_type]}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">{rango(cp)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      {cp.control_type === "capa" ? "—" : `${cp.daily_target} ${FREQUENCY_LABEL[cp.frequency ?? "diaria"]}`}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs">{cp.qr_code}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      {canWrite && (
+                        <button
+                          onClick={() => {
+                            setAviso(null);
+                            editar(cp);
+                          }}
+                          className="text-xs font-semibold text-emerald-700 hover:underline"
+                        >
+                          Editar
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!loading && puntos.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
+                      Todavía no hay puntos de control. Empezá por las cámaras de frío y la limpieza de la sala de elaboración.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Los carteles para imprimir están en{" "}
+            <Link href="/qr" className="font-semibold text-emerald-700 hover:underline">
+              QR
+            </Link>
+            . Cambiar el nombre o el rango no obliga a reimprimir.
+          </p>
+        </section>
+
+        {/* Operarios */}
+        <section>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <UserRound className="h-5 w-5 text-slate-500" /> Operarios
+            </h2>
+            {canWrite && !opForm && (
+              <button
+                onClick={() => {
+                  setAviso(null);
+                  setOpForm(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                <Plus className="h-4 w-4" /> Nuevo operario
+              </button>
+            )}
+          </div>
+
+          {opForm && (
+            <form onSubmit={crearOperario} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+              <label className="text-sm">
+                <span className="font-semibold text-slate-800">Nombre y apellido *</span>
+                <input required value={opNombre} onChange={(e) => setOpNombre(e.target.value)} placeholder="Ej. Juan Pérez" className={input} />
+              </label>
+              <label className="text-sm">
+                <span className="font-semibold text-slate-800">PIN (4 a 6 números) *</span>
+                <input
+                  required
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={6}
+                  value={opPin}
+                  onChange={(e) => setOpPin(e.target.value.replace(/[^0-9]/g, ""))}
+                  className={`${input} tracking-[0.3em]`}
+                />
+              </label>
+              <div className="flex gap-2">
+                <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  Crear
+                </button>
+                <button type="button" onClick={() => setOpForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700">
+                  Cancelar
+                </button>
+              </div>
+              <p className="flex items-start gap-1.5 text-xs text-slate-500 sm:col-span-3">
+                <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                El PIN es la firma del operario: que lo elija él y no lo comparta. Delta guarda solo una huella cifrada, nadie
+                puede verlo después. Si lo olvida, desactivalo y creale uno nuevo.
+              </p>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th className="px-4 py-2">Operario</th>
+                  <th className="px-4 py-2">Alta</th>
+                  <th className="px-4 py-2">Estado</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {operarios.map((op) => (
+                  <tr key={op.id} className={op.active ? "" : "text-slate-400"}>
+                    <td className="px-4 py-2.5 font-medium">{op.name}</td>
+                    <td className="px-4 py-2.5 text-xs">{formatDateAR(op.created_at)}</td>
+                    <td className="px-4 py-2.5 text-xs">{op.active ? "Puede firmar" : "Desactivado"}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      {canWrite && op.active && aDesactivar !== op.id && (
+                        <button onClick={() => setADesactivar(op.id)} className="text-xs font-semibold text-slate-600 hover:text-red-700 hover:underline">
+                          Desactivar
+                        </button>
+                      )}
+                      {aDesactivar === op.id && (
+                        <span className="inline-flex items-center gap-2 text-xs">
+                          <span className="text-slate-600">¿Seguro? No se puede deshacer.</span>
+                          <button onClick={() => desactivarOperario(op)} className="font-semibold text-red-700 hover:underline">
+                            Sí, desactivar
+                          </button>
+                          <button onClick={() => setADesactivar(null)} className="text-slate-500 hover:underline">
+                            No
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!loading && operarios.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-sm text-slate-500">
+                      Sin operarios. Creá uno por persona: cada registro queda firmado con su nombre.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Desactivar a alguien no borra sus registros: siguen firmados con su nombre. Si vuelve a la planta, creale
+            un alta nueva con otro PIN.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

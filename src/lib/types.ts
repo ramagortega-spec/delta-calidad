@@ -36,6 +36,7 @@ export interface Checkpoint {
   daily_target: number;
   frequency?: Frequency;
   active: boolean;
+  created_at?: string;
 }
 
 export interface TemperatureLog extends AmendmentFields {

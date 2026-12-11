@@ -64,3 +64,13 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - `GET /api/coa/[id]`: link firmado de 2 minutos al archivo, solo para miembros de la planta.
   - Tablero, carpeta, CSV e informe muestran el estado del COA. Hash de documentos versión 2 (incluye COA); los emitidos antes se verifican con la versión 1.
   - Seed opcional `supabase/seed/demo_coa.sql` con especificaciones para `demo-pastas`.
+
+## 2026-12-11 (ajustes sin SQL y detalles de producción)
+- **[Claude]** Pedido de Ramiro: "seguí mejorando el prod todo lo que puedas". Sin migración.
+  - **Ajustes** (`/configuracion`): alta y edición de puntos de control (temperatura, POES con ítems sugeridos, recepción, desvíos; rango, meta y frecuencia; activar o desactivar) y de operarios con PIN (rechaza PIN obvios como 1234 o 1111; solo se guarda el hash). El código del QR se genera solo y no cambia. Los operarios se desactivan sin reactivación, para que dos activos no compartan PIN. APIs `POST /api/configuracion/puntos` y `GET/POST /api/configuracion/operarios` (rol DT o dueño).
+  - Fechas y "hoy" siempre en hora argentina, aunque la compu tenga otra zona horaria (antes una recepción de las 18:24 figuraba a las 21:24 y fuera de "hoy" en un navegador en UTC).
+  - Cumplimiento: un punto creado a mitad de período no suma esperados de antes de su alta (si hay registros anteriores, cuenta desde el primero).
+  - Tablero: puntos ordenados temperatura, POES, recepción, desvíos (también en Ajustes y QR); "Controles hoy" suma recepciones; se quitó "MVP" del encabezado y el texto de "simular".
+  - "Qué falta" cuenta registros y puntos por separado (antes decía "4 controles" con 3 puntos). La carpeta suma recepciones (y rechazadas) al resumen.
+  - Límites de COA fuera de especificación se escriben "máx. 100 UFC/g" en vez de "— a 100". Un COA no obligatorio que no se entregó ya no cuenta como observación en el informe.
+  - Probado con Playwright contra un Supabase simulado: Ajustes (alta de POES y de operario), tablero, carpeta, informe y recepción con COA desde el teléfono (se guarda el archivo con su SHA-256 y se abre el desvío).

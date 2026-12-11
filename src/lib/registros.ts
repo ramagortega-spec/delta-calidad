@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyQr } from "@/lib/qr-token";
 import { createHash, randomUUID } from "node:crypto";
 import { diaAR } from "@/lib/agenda";
+import { limitesTexto } from "@/lib/recepciones";
 import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, MaterialSpec } from "@/lib/types";
 
 export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
@@ -394,7 +395,7 @@ export async function guardarLectura(
       coaStatus === "falta" && spec?.coa_required && "falta el COA",
       ...coaValues
         .filter((v) => v.ok === false)
-        .map((v) => `COA fuera de especificación: ${v.name} ${v.value}${v.unit ? ` ${v.unit}` : ""} (${v.min ?? "—"} a ${v.max ?? "—"})`),
+        .map((v) => `COA fuera de especificación: ${v.name} ${v.value}${v.unit ? ` ${v.unit}` : ""} (${limitesTexto(v)})`),
     ].filter(Boolean) as string[];
     const conObs = !accepted || fallas.length > 0;
     let capaCreated = false;

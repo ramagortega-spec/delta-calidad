@@ -295,7 +295,7 @@ export default function AuditReportPage() {
           ) : (
             <div className="mt-6 space-y-8">
               {/* Resumen ejecutivo */}
-              <section className="grid grid-cols-4 gap-3 text-center">
+              <section className="grid grid-cols-5 gap-3 text-center">
                 <div className="rounded-lg border border-slate-200 p-3">
                   <p className="text-xs text-slate-500">Controles Temp.</p>
                   <p className="text-xl font-bold text-slate-900">{tempLogs.length}</p>
@@ -307,6 +307,13 @@ export default function AuditReportPage() {
                 <div className="rounded-lg border border-slate-200 p-3">
                   <p className="text-xs text-slate-500">Controles POES</p>
                   <p className="text-xl font-bold text-slate-900">{poesLogs.length}</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-3">
+                  <p className="text-xs text-slate-500">Recepciones (rechazadas)</p>
+                  <p className="text-xl font-bold text-slate-900">
+                    {recepciones.length}
+                    {rechazadas > 0 && <span className="text-red-700"> ({rechazadas})</span>}
+                  </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 p-3">
                   <p className="text-xs text-slate-500">CAPAs abiertas</p>

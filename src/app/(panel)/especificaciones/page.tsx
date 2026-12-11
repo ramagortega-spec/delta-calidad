@@ -9,6 +9,7 @@ import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR } from "@/lib/format";
+import { limitesTexto } from "@/lib/recepciones";
 import type { MaterialSpec } from "@/lib/types";
 
 interface ParamForm {
@@ -29,12 +30,6 @@ interface Form {
 
 const VACIO: Form = { product: "", supplier: "", coaRequired: true, active: true, parameters: [] };
 
-const limites = (p: { min: number | null; max: number | null; unit: string | null }) => {
-  const u = p.unit ? ` ${p.unit}` : "";
-  if (p.min !== null && p.max !== null) return `${p.min} a ${p.max}${u}`;
-  if (p.max !== null) return `máx. ${p.max}${u}`;
-  return `mín. ${p.min}${u}`;
-};
 
 export default function EspecificacionesPage() {
   const { plant, canWrite } = usePlant();
@@ -227,7 +222,7 @@ export default function EspecificacionesPage() {
                   <td className="px-4 py-2.5 text-xs">
                     {s.parameters.length === 0
                       ? "Solo el archivo"
-                      : s.parameters.map((p) => `${p.name}: ${limites(p)}`).join(" · ")}
+                      : s.parameters.map((p) => `${p.name}: ${limitesTexto(p)}`).join(" · ")}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate-500">
                     {formatDateAR(s.updated_at)}

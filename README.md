@@ -62,7 +62,7 @@ Desde el tablero, en cada registro de temperatura o POES, "Enmendar" crea un reg
 ## Fase A: recepción, agenda, informe del DT y documentos verificables (desde 2026-12-11)
 1. Aplicar `supabase/migrations/20261212_fase_a.sql` (después de las tres anteriores). Es idempotente.
 2. Desplegar.
-3. Configurar puntos de control (SQL editor):
+3. Configurar puntos de control y operarios desde **Ajustes** (`/configuracion`). Por SQL sigue funcionando:
    - Frecuencia de un punto (meta por período en `daily_target`):
      `update public.checkpoints set frequency = 'semanal', daily_target = 1 where qr_code = 'POES-DEP';`
    - Punto de recepción (con rango de temperatura si recibe refrigerados; sin rango, la temperatura es opcional):
