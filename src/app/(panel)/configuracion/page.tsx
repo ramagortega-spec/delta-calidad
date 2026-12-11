@@ -5,13 +5,13 @@
 // carteles dependen de ellos). Nada se borra: se desactiva.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { KeyRound, MapPin, Plus, Trash2, UserRound } from "lucide-react";
+import { Building2, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
-import type { Checkpoint, ControlType, Frequency } from "@/lib/types";
+import type { Checkpoint, ControlType, Frequency, MemberRole } from "@/lib/types";
 
 const TIPO_LABEL: Record<ControlType, string> = {
   temperature: "Temperatura",
@@ -60,10 +60,30 @@ const rango = (cp: Checkpoint) => {
   return cp.min_temp !== null ? `mín. ${cp.min_temp} °C` : `máx. ${cp.max_temp} °C`;
 };
 
+interface Usuario {
+  userId: string;
+  role: MemberRole;
+  displayName: string | null;
+  email: string | null;
+  lastSignIn: string | null;
+  yo: boolean;
+}
+
+const ROL_LABEL: Record<MemberRole, string> = {
+  dt: "Director/a Técnico/a",
+  dueno: "Dueño o responsable",
+  lectura: "Solo lectura",
+};
+
 const input = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
 export default function ConfiguracionPage() {
-  const { plant, canWrite } = usePlant();
+  const { plant, canWrite, reload } = usePlant();
+  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  const [datos, setDatos] = useState<{ name: string; location: string; rne: string; technicalDirector: string } | null>(null);
+  const [invita, setInvita] = useState<{ email: string; role: MemberRole; displayName: string } | null>(null);
+  const [temporal, setTemporal] = useState<{ email: string; clave: string } | null>(null);
+  const [aQuitar, setAQuitar] = useState<string | null>(null);
   const [puntos, setPuntos] = useState<Checkpoint[]>([]);
   const [operarios, setOperarios] = useState<Operario[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,12 +98,16 @@ export default function ConfiguracionPage() {
   const cargar = useCallback(async () => {
     if (!plant) return;
     setLoading(true);
-    const [cps, ops] = await Promise.all([
+    const [cps, ops, us] = await Promise.all([
       supabase.from("checkpoints").select("*").eq("plant_id", plant.id).order("control_type").order("name"),
       fetch(`/api/configuracion/operarios?plantId=${plant.id}`, { cache: "no-store" })
         .then((r) => r.json())
         .catch(() => ({ error: "No se pudieron leer los operarios" })),
+      fetch(`/api/configuracion/usuarios?plantId=${plant.id}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => ({ usuarios: [] })),
     ]);
+    setUsuarios(Array.isArray(us.usuarios) ? us.usuarios : []);
     setPuntos(((cps.data ?? []) as Checkpoint[]).sort((a, b) => Number(b.active) - Number(a.active) || ordenPuntos(a, b)));
     setOperarios(Array.isArray(ops.operarios) ? ops.operarios : []);
     setError(cps.error ? "No se pudieron leer los puntos de control." : ops.error ?? null);
@@ -183,6 +207,56 @@ export default function ConfiguracionPage() {
     cargar();
   };
 
+  const post = async (url: string, payload: Record<string, unknown>) => {
+    setSaving(true);
+    setError(null);
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant?.id, ...payload }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo guardar");
+      return null;
+    }
+    return j;
+  };
+
+  const guardarDatos = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!datos) return;
+    if (await post("/api/configuracion/planta", datos)) {
+      setAviso("Datos de la planta actualizados.");
+      setDatos(null);
+      reload();
+    }
+  };
+
+  const invitar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invita) return;
+    const j = await post("/api/configuracion/usuarios", invita);
+    if (!j) return;
+    setTemporal(j.temporal ? { email: invita.email.trim().toLowerCase(), clave: j.temporal } : null);
+    setAviso(
+      j.temporal
+        ? null
+        : `${invita.email.trim()} ya tenía usuario en Delta: ahora también ve esta planta, con su contraseña de siempre.`
+    );
+    setInvita(null);
+    cargar();
+  };
+
+  const quitarUsuario = async (u: Usuario) => {
+    setAQuitar(null);
+    if (await post("/api/configuracion/usuarios", { removeUserId: u.userId })) {
+      setAviso(`${u.email ?? "El usuario"} ya no ve esta planta.`);
+      cargar();
+    }
+  };
+
   const usaRango = form && (form.controlType === "temperature" || form.controlType === "reception");
 
   return (
@@ -192,14 +266,90 @@ export default function ConfiguracionPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ajustes de la planta</h1>
           <p className="max-w-2xl text-sm text-slate-600">
-            Puntos de control (cada uno con su QR) y operarios que firman con PIN.
-            {!canWrite && " Tu usuario es de solo lectura: podés ver, pero no cambiar."}
+            Datos de la planta, puntos de control (cada uno con su QR), operarios que firman con PIN y usuarios del
+            panel.
+            {!canWrite && " Tu usuario es de solo lectura: podés ver, pero no cambiar."}{" "}
+            <Link href="/cuenta" className="font-semibold text-emerald-700 hover:underline">
+              Cambiar mi contraseña
+            </Link>
           </p>
         </div>
 
         {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         {aviso && !error && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{aviso}</div>
+        )}
+
+        {/* Datos de la planta */}
+        {plant && (
+          <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+                <Building2 className="h-5 w-5 text-slate-500" /> Datos de la planta
+              </h2>
+              {canWrite && !datos && (
+                <button
+                  onClick={() => {
+                    setAviso(null);
+                    setDatos({
+                      name: plant.name,
+                      location: plant.location ?? "",
+                      rne: plant.rne ?? "",
+                      technicalDirector: plant.technical_director ?? "",
+                    });
+                  }}
+                  className="text-xs font-semibold text-emerald-700 hover:underline"
+                >
+                  Editar
+                </button>
+              )}
+            </div>
+            {datos ? (
+              <form onSubmit={guardarDatos} className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="text-sm">
+                  <span className="font-semibold text-slate-800">Nombre *</span>
+                  <input required value={datos.name} onChange={(e) => setDatos({ ...datos, name: e.target.value })} className={input} />
+                </label>
+                <label className="text-sm">
+                  <span className="font-semibold text-slate-800">Ubicación</span>
+                  <input value={datos.location} onChange={(e) => setDatos({ ...datos, location: e.target.value })} placeholder="Ej. San Martín, Buenos Aires" className={input} />
+                </label>
+                <label className="text-sm">
+                  <span className="font-semibold text-slate-800">RNE</span>
+                  <input value={datos.rne} onChange={(e) => setDatos({ ...datos, rne: e.target.value })} placeholder="Ej. 02-034567" className={input} />
+                </label>
+                <label className="text-sm">
+                  <span className="font-semibold text-slate-800">Director/a Técnico/a</span>
+                  <input value={datos.technicalDirector} onChange={(e) => setDatos({ ...datos, technicalDirector: e.target.value })} placeholder="Ej. Lic. Ana Gómez, MP 1234" className={input} />
+                </label>
+                <div className="flex gap-2 sm:col-span-2">
+                  <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                    Guardar
+                  </button>
+                  <button type="button" onClick={() => setDatos(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700">
+                    Cancelar
+                  </button>
+                </div>
+                <p className="text-xs text-slate-500 sm:col-span-2">
+                  Salen en el encabezado del tablero, la carpeta y el informe. La dirección de los QR no cambia.
+                </p>
+              </form>
+            ) : (
+              <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+                {[
+                  ["Nombre", plant.name],
+                  ["Ubicación", plant.location],
+                  ["RNE", plant.rne],
+                  ["Director/a Técnico/a", plant.technical_director],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-xs text-slate-500">{k}</dt>
+                    <dd className="font-medium text-slate-900">{v || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
         )}
 
         {/* Puntos de control */}
@@ -517,6 +667,122 @@ export default function ConfiguracionPage() {
           <p className="mt-2 text-xs text-slate-500">
             Desactivar a alguien no borra sus registros: siguen firmados con su nombre. Si vuelve a la planta, creale
             un alta nueva con otro PIN.
+          </p>
+        </section>
+
+        {/* Usuarios del panel */}
+        <section>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <Users className="h-5 w-5 text-slate-500" /> Usuarios del panel
+            </h2>
+            {canWrite && !invita && (
+              <button
+                onClick={() => {
+                  setAviso(null);
+                  setTemporal(null);
+                  setInvita({ email: "", role: "dueno", displayName: "" });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                <Plus className="h-4 w-4" /> Dar acceso
+              </button>
+            )}
+          </div>
+
+          {temporal && (
+            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-semibold">Usuario creado. Pasale estos datos por un canal privado (se muestran una sola vez):</p>
+              <p className="mt-2 font-mono">
+                {temporal.email} · {temporal.clave}
+              </p>
+              <p className="mt-2 text-xs">
+                Entra en {typeof window !== "undefined" ? window.location.origin : ""}/login y Delta le pide elegir una
+                contraseña propia.
+              </p>
+              <button onClick={() => setTemporal(null)} className="mt-2 text-xs font-semibold underline">
+                Ya la copié
+              </button>
+            </div>
+          )}
+
+          {invita && (
+            <form onSubmit={invitar} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-3">
+              <label className="text-sm">
+                <span className="font-semibold text-slate-800">Email *</span>
+                <input required type="email" value={invita.email} onChange={(e) => setInvita({ ...invita, email: e.target.value })} className={input} />
+              </label>
+              <label className="text-sm">
+                <span className="font-semibold text-slate-800">Nombre</span>
+                <input value={invita.displayName} onChange={(e) => setInvita({ ...invita, displayName: e.target.value })} placeholder="Como figura al firmar" className={input} />
+              </label>
+              <label className="text-sm">
+                <span className="font-semibold text-slate-800">Rol *</span>
+                <select value={invita.role} onChange={(e) => setInvita({ ...invita, role: e.target.value as MemberRole })} className={`${input} bg-white`}>
+                  <option value="dueno">{ROL_LABEL.dueno}</option>
+                  <option value="dt">{ROL_LABEL.dt}</option>
+                  <option value="lectura">{ROL_LABEL.lectura}</option>
+                </select>
+              </label>
+              <p className="text-xs text-slate-500 sm:col-span-3">
+                DT y dueño gestionan desvíos, enmiendas y ajustes. Solo lectura mira y exporta (por ejemplo, un auditor o
+                un gerente).
+              </p>
+              <div className="flex gap-2 sm:col-span-3">
+                <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  {saving ? "Creando…" : "Dar acceso"}
+                </button>
+                <button type="button" onClick={() => setInvita(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th className="px-4 py-2">Usuario</th>
+                  <th className="px-4 py-2">Rol</th>
+                  <th className="px-4 py-2">Último ingreso</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {usuarios.map((u) => (
+                  <tr key={u.userId}>
+                    <td className="px-4 py-2.5">
+                      <span className="font-medium text-slate-900">{u.displayName || u.email}</span>
+                      {u.yo && <span className="ml-2 text-xs text-slate-500">(vos)</span>}
+                      {u.displayName && <span className="block text-xs text-slate-500">{u.email}</span>}
+                    </td>
+                    <td className="px-4 py-2.5">{ROL_LABEL[u.role] ?? u.role}</td>
+                    <td className="px-4 py-2.5 text-xs">{u.lastSignIn ? formatDateAR(u.lastSignIn) : "Nunca"}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      {canWrite && !u.yo && aQuitar !== u.userId && (
+                        <button onClick={() => setAQuitar(u.userId)} className="text-xs font-semibold text-slate-600 hover:text-red-700 hover:underline">
+                          Quitar acceso
+                        </button>
+                      )}
+                      {aQuitar === u.userId && (
+                        <span className="inline-flex items-center gap-2 text-xs">
+                          <button onClick={() => quitarUsuario(u)} className="font-semibold text-red-700 hover:underline">
+                            Sí, quitar
+                          </button>
+                          <button onClick={() => setAQuitar(null)} className="text-slate-500 hover:underline">
+                            No
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Quitar el acceso no borra lo que esa persona firmó. Un DT con varias plantas usa el mismo usuario en todas.
           </p>
         </section>
       </main>

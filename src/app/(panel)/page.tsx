@@ -24,10 +24,10 @@ import { formatDateTimeAR, isToday, momentoControl, ordenPuntos } from "@/lib/fo
 import { PERIOD_LABEL, estadoPunto } from "@/lib/agenda";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import CoaCelda from "@/components/CoaCelda";
+import { CapaCard } from "@/components/CapaCard";
 import { fallasRecepcion } from "@/lib/recepciones";
 import type {
   Capa,
-  CapaStatus,
   Checkpoint,
   PoesLog,
   ReceptionLog,
@@ -45,7 +45,6 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"temps" | "poes" | "recepciones" | "capas">("temps");
-  const [updatingCapaId, setUpdatingCapaId] = useState<string | null>(null);
   const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [amending, setAmending] = useState<string | null>(null);
@@ -141,35 +140,6 @@ export default function DashboardPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const handleCapaStatus = async (capaId: string, nextStatus: CapaStatus) => {
-    setUpdatingCapaId(capaId);
-    const res = await fetch(`/api/capas/${capaId}/estado`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    const updErr = !res.ok;
-    if (updErr) {
-      const j = (await res.json().catch(() => ({}))) as { error?: string };
-      setError(j.error ?? "No se pudo actualizar la CAPA");
-    }
-
-    if (!updErr) {
-      setCapas((prev) =>
-        prev.map((c) =>
-          c.id === capaId
-            ? {
-                ...c,
-                status: nextStatus,
-                closed_at: nextStatus === "cerrada" ? new Date().toISOString() : null,
-              }
-            : c
-        )
-      );
-    }
-    setUpdatingCapaId(null);
-  };
 
   const checkpointById = new Map(checkpoints.map((cp) => [cp.id, cp]));
   // Valor vigente de cada registro: la última enmienda si existe, si no el original.
@@ -684,65 +654,15 @@ export default function DashboardPage() {
 
             {activeTab === "capas" && (
               <div className="space-y-3">
-                {capas.map((capa) => (
-                  <div
-                    key={capa.id}
-                    className="rounded-lg border border-slate-200 p-4 text-sm"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${
-                              capa.severity === "critica" || capa.severity === "alta"
-                                ? "bg-red-100 text-red-700"
-                                : capa.severity === "media"
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {capa.severity}
-                          </span>
-                          <h3 className="font-semibold text-slate-900">{capa.title}</h3>
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">{capa.description}</p>
-                        {capa.corrective_action && (
-                          <p className="mt-1 text-xs text-slate-700">
-                            <strong>Acción correctiva:</strong> {capa.corrective_action}
-                          </p>
-                        )}
-                        <p className="mt-1.5 text-xs text-slate-500">
-                          Responsable: {capa.responsible} · Reportó: {capa.reported_by} ·{" "}
-                          {formatDateTimeAR(capa.created_at)}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {(["abierta", "en_curso", "cerrada"] as CapaStatus[]).map((st) => (
-                          <button
-                            key={st}
-                            disabled={!canWrite || updatingCapaId === capa.id}
-                            onClick={() => handleCapaStatus(capa.id, st)}
-                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                              capa.status === st
-                                ? st === "cerrada"
-                                  ? "bg-emerald-600 text-white"
-                                  : st === "en_curso"
-                                  ? "bg-amber-500 text-white"
-                                  : "bg-red-600 text-white"
-                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            }`}
-                          >
-                            {st === "en_curso"
-                              ? "En curso"
-                              : st === "cerrada"
-                              ? "Cerrada"
-                              : "Abierta"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                {[...capas]
+                  .sort((a, b) => Number(a.status === "cerrada") - Number(b.status === "cerrada") || (a.created_at < b.created_at ? 1 : -1))
+                  .map((capa) => (
+                    <CapaCard
+                      key={capa.id}
+                      capa={capa}
+                      canWrite={canWrite}
+                      onSaved={(c) => setCapas((prev) => prev.map((x) => (x.id === c.id ? c : x)))}
+                    />
                 ))}
               </div>
             )}

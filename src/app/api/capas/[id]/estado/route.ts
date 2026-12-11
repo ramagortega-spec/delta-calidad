@@ -14,7 +14,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Estado inválido" }, { status: 400 });
   }
   const db = getSupabaseAdmin();
-  const { data: capa } = await db.from("capas").select("plant_id").eq("id", id).maybeSingle();
+  const { data: capa } = await db
+    .from("capas")
+    .select("plant_id, root_cause, corrective_action")
+    .eq("id", id)
+    .maybeSingle();
   if (!capa) return NextResponse.json({ error: "CAPA no encontrada" }, { status: 404 });
   const member = await getMembership(capa.plant_id);
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
@@ -22,6 +26,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
   }
 
+  if (status === "cerrada" && (!capa.root_cause || !capa.corrective_action)) {
+    return NextResponse.json({ error: "Para cerrar el desvío completá la causa raíz y la acción correctiva." }, { status: 400 });
+  }
   const { data, error } = await db
     .from("capas")
     .update({ status })
