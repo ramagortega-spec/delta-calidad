@@ -1,6 +1,7 @@
 // Lee un COA con IA y devuelve lo propuesto (lote, vencimiento y valores de la especificación).
 // No guarda nada del certificado: quien carga revisa los valores y los envía con el formulario.
 // Dos usos: el operario desde la recepción (firma del QR) o el proveedor desde su portal (token).
+import { MENSAJE_SOLO_LECTURA_OPERARIO, plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -64,6 +65,8 @@ export async function POST(req: Request) {
   const buf = Buffer.from(await file.arrayBuffer());
   const mediaType = tipoReal(buf);
   if (!mediaType) return err("El certificado tiene que ser una foto (JPG, PNG, WEBP) o un PDF.", 415);
+
+  if (await plantaSoloLectura(db, plantId)) return err(MENSAJE_SOLO_LECTURA_OPERARIO, 402);
 
   const unaHora = new Date(Date.now() - 3600_000).toISOString();
   const { count } = await db

@@ -1,5 +1,6 @@
 // Bitácora del DT (CAA art. 17): visitas, capacitaciones, auditorías internas, etc.
 // Append-only: lo cargado no se edita ni se borra. Exige rol DT o dueño en la planta.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -16,6 +17,10 @@ export async function POST(req: Request) {
   const member = plantId ? await getMembership(plantId) : null;
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
   if (!canWrite(member.role)) return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), plantId);
+    if (bloqueo) return bloqueo;
+  }
 
   const date = clean(body?.date, 10);
   const kind = clean(body?.kind, 40);

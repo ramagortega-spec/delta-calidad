@@ -1,5 +1,6 @@
 "use client";
 
+import { FormComentario } from "@/components/FormComentario";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -57,6 +58,7 @@ export default function OperatorQrPage() {
   const qrToken = searchParams.get("t");
   const [plant, setPlant] = useState<{ name: string } | null>(null);
   const [checkpoint, setCheckpoint] = useState<Checkpoint | null>(null);
+  const [comentando, setComentando] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
@@ -1207,6 +1209,18 @@ export default function OperatorQrPage() {
               {submitting ? "Guardando..." : "Confirmar registro"}
             </button>
           </form>
+        )}
+        <div className="mt-8 text-center">
+          <button onClick={() => setComentando(true)} className="text-sm text-slate-500 underline hover:text-slate-700">
+            ¿Algo no anda o tenés una idea? Contanos
+          </button>
+        </div>
+        {comentando && (
+          <FormComentario
+            operario
+            destino={{ plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken }}
+            onClose={() => setComentando(false)}
+          />
         )}
       </main>
     </div>

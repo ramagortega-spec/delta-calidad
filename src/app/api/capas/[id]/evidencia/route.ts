@@ -1,5 +1,6 @@
 // Fotos de evidencia de un desvío (por ejemplo, al cerrarlo): GET lista, POST sube una foto
 // (multipart: "foto" y "nota"). Se guarda su SHA-256 y no se pueden borrar. DT o dueño.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -36,6 +37,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const member = await getMembership(capa.plant_id);
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
   if (!canWrite(member.role)) return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), capa.plant_id);
+    if (bloqueo) return bloqueo;
+  }
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("foto");

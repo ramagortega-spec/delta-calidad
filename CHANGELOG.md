@@ -155,3 +155,11 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Tarjeta de registros pendientes en los teléfonos (`POST /api/cola-estado`, guarda una huella del teléfono, no el id); reintento cada minuto y al volver a la pantalla.
   - Copia semanal automática (`RESPALDO_SEMANAL=true`), lista y descarga en Ajustes (`GET /api/respaldos`). La exportación pasa a `src/lib/exportar.ts`.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (fin de la prueba y comentarios)
+- **[Claude]** Decisión de Ramiro sobre el fin de la prueba y pedido de comentarios:
+  - Migración `supabase/migrations/20261221_fin_prueba_y_comentarios.sql` (idempotente, probada dos veces en Postgres 16 local): `plan_eventos` acepta origen `aviso`; tabla `comentarios` (solo agregar, solo service role).
+  - 7 días de gracia y después solo lectura (`src/lib/plan-acceso.ts` y `plan-acceso-servidor.ts`); bloqueo 402 en las APIs que cargan o cambian registros; franja ámbar y texto en Plan. `PRUEBA_SOLO_LECTURA=false` lo apaga.
+  - Correo al DT y al dueño 7 días y 1 día antes del fin de la prueba (`src/lib/aviso-prueba.ts`, en el cron diario).
+  - Comentarios desde el panel y la pantalla del operario (`POST /api/comentarios`), lista en `/comentarios` para `COMENTARIOS_ADMIN_EMAILS`, aviso a `COMENTARIOS_CORREO`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

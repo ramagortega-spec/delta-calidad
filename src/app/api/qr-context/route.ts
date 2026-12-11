@@ -1,6 +1,7 @@
 // Datos mínimos para la pantalla del operario: valida la firma del QR y devuelve solo
 // el nombre de la planta y la configuración del punto de control. Sin login (el operario
 // no tiene usuario); la clave pública ya no puede leer tablas.
+import { MENSAJE_SOLO_LECTURA_OPERARIO, plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
@@ -21,6 +22,9 @@ export async function GET(req: Request) {
   const db = getSupabaseAdmin();
   const { data: plant } = await db.from("plants").select("id, name").eq("slug", plantSlug).single();
   if (!plant) return NextResponse.json({ error: "Planta no encontrada." }, { status: 404 });
+  if (await plantaSoloLectura(db, plant.id)) {
+    return NextResponse.json({ error: MENSAJE_SOLO_LECTURA_OPERARIO, soloLectura: true }, { status: 402 });
+  }
   const { data: cp } = await db
     .from("checkpoints")
     .select("id, plant_id, qr_code, name, control_type, min_temp, max_temp, checklist_items, daily_target, active")
