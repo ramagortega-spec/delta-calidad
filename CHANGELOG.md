@@ -2,6 +2,13 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-11 (prueba en producción)
+- **[Claude]** Arreglos tras recorrer las páginas públicas en producción:
+  - Títulos sin "Delta" repetido en el link del inspector (`/i`) y el portal de proveedores (`/p`); títulos propios en la carga por QR (`/c`, además sin indexar) y en la verificación (`/v`).
+  - Con la prueba gratis apagada, el pie dice "Sumá tu planta" y `/registro` se titula igual, en lugar de prometer una prueba gratis que no está abierta.
+  - El login enlaza a la página de inicio ("Conocé cómo funciona") en lugar de "Probala gratis".
+  - Sin migraciones.
+
 ## 2026-12-10 (activación en producción)
 - **[Antigravity]** Activación en producción completada (pasos 0–5 de `handoff-antigravity-activacion.md`):
   - Aplicadas migraciones en Supabase (`wklfomnnmpgnqdbhfsul`): seguridad QR+PIN, tablas de carga por foto (apagada por defecto) y login del DT con aislamiento RLS por planta.

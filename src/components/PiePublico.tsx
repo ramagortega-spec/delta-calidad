@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Marca } from "@/components/Marca";
 import type { Contacto } from "@/lib/contacto";
+import { pruebaGratisHabilitada } from "@/lib/flags";
 
 /** Pie de las páginas públicas: enlaces legales y contacto (si está configurado). */
 export function PiePublico({ contacto }: { contacto: Contacto }) {
@@ -12,7 +13,7 @@ export function PiePublico({ contacto }: { contacto: Contacto }) {
           <p className="mt-3 text-xs text-slate-500">Hecho en Argentina para plantas de alimentos y sus Directores Técnicos.</p>
         </div>
         <nav aria-label="Enlaces" className="grid grid-cols-2 gap-x-10 gap-y-2">
-          <Link href="/registro" className="hover:text-slate-900">Prueba gratis</Link>
+          <Link href="/registro" className="hover:text-slate-900">{pruebaGratisHabilitada() ? "Prueba gratis" : "Sumá tu planta"}</Link>
           <Link href="/login" className="hover:text-slate-900">Ingresar</Link>
           <Link href="/terminos" className="hover:text-slate-900">Términos</Link>
           <Link href="/privacidad" className="hover:text-slate-900">Privacidad</Link>
