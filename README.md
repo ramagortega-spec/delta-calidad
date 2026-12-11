@@ -53,7 +53,7 @@ Para activarla:
 1. Aplicar `supabase/migrations/20261211_login_dt.sql` (después de `20261210_seguridad_carga.sql` y `20261211_carga_foto.sql`). A partir de ahí la clave pública no lee ningún dato: el tablero, los carteles y el PDF solo muestran las plantas del usuario logueado (RLS con `plant_members`).
 2. En Supabase > Authentication > Sign In / Providers: dejar Email activo y **desactivar "Allow new users to sign up"** (los usuarios los crea el administrador).
 3. Crear el usuario del DT en Authentication > Users > Add user > Create new user (email + contraseña, marcar *Auto Confirm User*).
-4. Darle acceso a cada planta: `select public.add_plant_member('slug-de-planta', 'dt@ejemplo.com', 'dt', 'Lic. Ana Gómez');` Roles: `dt` y `dueno` (cambian CAPAs y cargan enmiendas) o `lectura` (solo miran y exportan). Para quitar: `select public.remove_plant_member('slug-de-planta', 'dt@ejemplo.com');`
+4. Darle acceso a cada planta (o, una vez que el primer DT entra, desde **Ajustes > Usuarios del panel**): `select public.add_plant_member('slug-de-planta', 'dt@ejemplo.com', 'dt', 'Lic. Ana Gómez');` Roles: `dt` y `dueno` (cambian CAPAs y cargan enmiendas) o `lectura` (solo miran y exportan). Para quitar: `select public.remove_plant_member('slug-de-planta', 'dt@ejemplo.com');`
 5. Desplegar. Los operarios siguen sin usuario: cargan con QR firmado + PIN.
 
 ### Enmiendas

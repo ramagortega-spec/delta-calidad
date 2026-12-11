@@ -19,6 +19,10 @@ interface PlantContextValue {
   loading: boolean;
   error: string | null;
   selectPlant: (slug: string) => void;
+  /** El usuario entró con una contraseña temporal y todavía no la cambió. */
+  mustChangePassword: boolean;
+  /** Vuelve a leer las plantas (después de editar sus datos). */
+  reload: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -32,6 +36,9 @@ export function PlantProvider({ children }: { children: React.ReactNode }) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     const load = async () => {
@@ -44,6 +51,7 @@ export function PlantProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setUserEmail(user.email ?? null);
+      setMustChangePassword(user.user_metadata?.must_change_password === true);
       const [plantsRes, membersRes] = await Promise.all([
         supabase.from("plants").select("*").order("name", { ascending: true }),
         supabase.from("plant_members").select("plant_id, role, display_name").eq("user_id", user.id),
@@ -68,7 +76,7 @@ export function PlantProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     };
     load();
-  }, [router]);
+  }, [router, version]);
 
   const selectPlant = useCallback((next: string) => {
     setSlug(next);
@@ -98,6 +106,8 @@ export function PlantProvider({ children }: { children: React.ReactNode }) {
         error,
         selectPlant,
         signOut,
+        mustChangePassword,
+        reload,
       }}
     >
       {children}

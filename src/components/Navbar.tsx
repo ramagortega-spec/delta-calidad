@@ -7,7 +7,7 @@ import { usePlant } from "@/components/PlantProvider";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { plants, plant, selectPlant, userEmail, signOut } = usePlant();
+  const { plants, plant, selectPlant, userEmail, signOut, mustChangePassword } = usePlant();
 
   const links = [
     { href: "/", label: "Tablero", icon: ClipboardCheck },
@@ -80,6 +80,11 @@ export function Navbar() {
           </button>
         </nav>
       </div>
+      {mustChangePassword && pathname !== "/cuenta" && (
+        <Link href="/cuenta" className="block bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 hover:bg-amber-100">
+          Estás usando una contraseña temporal. <span className="font-semibold underline">Cambiala acá</span>.
+        </Link>
+      )}
     </header>
   );
 }
