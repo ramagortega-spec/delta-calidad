@@ -13,41 +13,51 @@ interface Body extends Lectura {
   pin?: string;
 }
 
+async function archivo(form: FormData, campo: string, nombre: string): Promise<ArchivoCoa | null> {
+  const file = form.get(campo);
+  if (!(file instanceof Blob) || file.size === 0) return null;
+  if (file.size > COA_MAX_BYTES) throw new CargaError(`${nombre} es muy pesado (máx. 4 MB).`, 413);
+  return { bytes: Buffer.from(await file.arrayBuffer()), mediaType: file.type };
+}
+
 /**
- * JSON, o multipart cuando la recepción trae el COA: campo "data" (el mismo JSON) y campo
- * "coa" (foto o PDF).
+ * JSON, o multipart cuando trae un archivo: campo "data" (el mismo JSON) y campo "coa" (foto o
+ * PDF del COA en la recepción) o "evidencia" (foto del POES).
  */
-async function leer(req: Request): Promise<{ body: Body | null; coa: ArchivoCoa | null }> {
+async function leer(
+  req: Request
+): Promise<{ body: Body | null; coa: ArchivoCoa | null; evidencia: ArchivoCoa | null }> {
   const tipo = req.headers.get("content-type") ?? "";
   if (!tipo.startsWith("multipart/form-data")) {
-    return { body: (await req.json().catch(() => null)) as Body | null, coa: null };
+    return { body: (await req.json().catch(() => null)) as Body | null, coa: null, evidencia: null };
   }
   const form = await req.formData().catch(() => null);
-  if (!form) return { body: null, coa: null };
+  if (!form) return { body: null, coa: null, evidencia: null };
   let body: Body | null = null;
   try {
     body = JSON.parse(String(form.get("data") ?? "")) as Body;
   } catch {
-    return { body: null, coa: null };
+    return { body: null, coa: null, evidencia: null };
   }
-  const file = form.get("coa");
-  if (!(file instanceof Blob) || file.size === 0) return { body, coa: null };
-  if (file.size > COA_MAX_BYTES) throw new CargaError("El COA es muy pesado (máx. 4 MB).", 413);
-  return { body, coa: { bytes: Buffer.from(await file.arrayBuffer()), mediaType: file.type } };
+  return { body, coa: await archivo(form, "coa", "El COA"), evidencia: await archivo(form, "evidencia", "La foto") };
 }
 
 export async function POST(req: Request) {
   try {
-    const { body, coa } = await leer(req);
+    const { body, coa, evidencia } = await leer(req);
     if (!body) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
     const db = getSupabaseAdmin();
     const ctx = await autenticar(db, body);
     if (coa && ctx.cp.control_type !== "reception") {
       throw new CargaError("Solo la recepción lleva COA adjunto.");
     }
-    await guardarLectura(db, ctx, body, { origin: "qr" }, coa);
+    if (evidencia && ctx.cp.control_type !== "poes") {
+      throw new CargaError("Solo el POES lleva foto de evidencia.");
+    }
+    const r = await guardarLectura(db, ctx, body, { origin: "qr" }, coa, evidencia);
     return NextResponse.json({
       ok: true,
+      duplicado: r.duplicado === true,
       operatorName: ctx.operatorName,
       recordedAt: new Date().toISOString(),
     });

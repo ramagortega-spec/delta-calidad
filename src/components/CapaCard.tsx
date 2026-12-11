@@ -2,7 +2,7 @@
 
 // Tarjeta de un desvío / CAPA con su gestión: severidad, responsable, fecha límite, causa raíz,
 // acción correctiva y estado. Cerrar exige causa raíz y acción correctiva.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 import { diaAR } from "@/lib/agenda";
 import type { Capa, CapaSeverity, CapaStatus } from "@/lib/types";
@@ -14,6 +14,82 @@ const ESTADO_CLASE: Record<CapaStatus, string> = {
   cerrada: "bg-emerald-100 text-emerald-700",
 };
 const input = "mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm";
+
+interface FotoCapa {
+  id: string;
+  sha256: string;
+  nota: string | null;
+  subida_por_nombre: string;
+  created_at: string;
+}
+
+/** Fotos de evidencia del desvío (por ejemplo, del arreglo al cerrarlo). No se pueden borrar. */
+function FotosCapa({ capaId }: { capaId: string }) {
+  const [fotos, setFotos] = useState<FotoCapa[]>([]);
+  const [nota, setNota] = useState("");
+  const [subiendo, setSubiendo] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/capas/${capaId}/evidencia`)
+      .then((r) => r.json())
+      .then((j) => setFotos(Array.isArray(j.fotos) ? j.fotos : []))
+      .catch(() => {});
+  }, [capaId]);
+
+  const subir = async (file: File | null) => {
+    if (!file) return;
+    setSubiendo(true);
+    setError(null);
+    const fd = new FormData();
+    fd.append("foto", file);
+    fd.append("nota", nota);
+    const r = await fetch(`/api/capas/${capaId}/evidencia`, { method: "POST", body: fd }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    setSubiendo(false);
+    if (!r?.ok) return setError(j.error ?? "No se pudo subir la foto");
+    setFotos((f) => [...f, j as FotoCapa]);
+    setNota("");
+  };
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3 text-xs">
+      <p className="font-semibold text-slate-800">Fotos de evidencia</p>
+      {fotos.length > 0 && (
+        <ul className="mt-1 space-y-0.5">
+          {fotos.map((f) => (
+            <li key={f.id}>
+              <a href={`/api/evidencia/capa/${f.id}`} target="_blank" rel="noreferrer" className="text-sky-700 underline">
+                {formatDateTimeAR(f.created_at)}
+              </a>{" "}
+              · {f.subida_por_nombre}
+              {f.nota ? ` · ${f.nota}` : ""} <span className="text-slate-400" title={`SHA-256 ${f.sha256}`}>#{f.sha256.slice(0, 8)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={nota}
+          onChange={(e) => setNota(e.target.value)}
+          placeholder="Qué muestra (opcional)"
+          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5"
+        />
+        <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
+          {subiendo ? "Subiendo…" : "Agregar foto"}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={subiendo}
+            onChange={(e) => subir(e.target.files?.[0] ?? null)}
+          />
+        </label>
+      </div>
+      {error && <p className="mt-1 font-semibold text-red-700">{error}</p>}
+    </div>
+  );
+}
 
 export function CapaCard({ capa, canWrite, onSaved }: { capa: Capa; canWrite: boolean; onSaved: (c: Capa) => void }) {
   const [abierto, setAbierto] = useState(false);
@@ -171,6 +247,7 @@ export function CapaCard({ capa, canWrite, onSaved }: { capa: Capa; canWrite: bo
           </p>
         </form>
       )}
+      {abierto && <FotosCapa capaId={capa.id} />}
     </div>
   );
 }
