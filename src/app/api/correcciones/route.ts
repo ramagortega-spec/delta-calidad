@@ -1,6 +1,7 @@
 // Correcciones de recepciones y registros BPM (DT o dueño). No modifica el registro: guarda aparte
 // qué dato cambia (antes y después) o que el registro se anula, con motivo obligatorio y firma.
 // Para temperaturas y POES sigue estando /api/enmiendas.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -74,6 +75,10 @@ export async function POST(req: Request) {
   const member = await getMembership(original.plant_id as string);
   if (!member) return fail("No tenés acceso a esta planta.", 403);
   if (!canWrite(member.role)) return fail("Tu usuario es de solo lectura.", 403);
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), original.plant_id as string);
+    if (bloqueo) return bloqueo;
+  }
 
   const previas = await traerCorrecciones(db, source, [original.id as string]);
   if (previas.some((c) => c.anula)) return fail("Este registro ya está anulado.");

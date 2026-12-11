@@ -3,6 +3,7 @@
 //  - "rastrear": cualquier miembro; devuelve el alcance y un borrador de aviso para el DT.
 //  - "lote", "despacho", "anular", "simulacro": DT o dueño.
 // Nada se borra ni se edita: un error se corrige anulando con motivo y cargando de nuevo.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -58,6 +59,10 @@ export async function POST(req: Request) {
   }
 
   if (!canWrite(member.role)) return err("Tu usuario es de solo lectura", 403);
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), plantId);
+    if (bloqueo) return bloqueo;
+  }
   const autor = { creado_por: member.user.id, creado_por_nombre: member.displayName };
 
   if (accion === "lote") {

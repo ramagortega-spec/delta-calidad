@@ -136,3 +136,21 @@ export function textoCorreo(
   ].join("");
   return { asunto: asunto.slice(0, 200), texto, html };
 }
+
+/** Correo simple con el mismo formato que los avisos (párrafos, enlace opcional y pie). */
+export function correoSimple(
+  asunto: string,
+  parrafos: string[],
+  enlace: { url: string; texto: string } | null,
+  pie: string
+): { asunto: string; texto: string; html: string } {
+  const texto = [...parrafos, ...(enlace ? [enlace.url] : []), "", pie].join("\n\n").replace(/\n{3,}/g, "\n\n");
+  const html = [
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937">',
+    ...parrafos.map((x) => `<p>${escaparHtml(x)}</p>`),
+    ...(enlace ? [`<p><a href="${escaparHtml(enlace.url)}">${escaparHtml(enlace.texto)}</a></p>`] : []),
+    `<p style="font-size:12px;color:#6b7280">${escaparHtml(pie)}</p>`,
+    "</div>",
+  ].join("");
+  return { asunto: asunto.slice(0, 200), texto, html };
+}

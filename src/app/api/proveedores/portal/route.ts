@@ -2,6 +2,7 @@
 //  GET ?t=  → nombre de la planta, del proveedor y los parámetros que la planta pide en cada COA.
 //  POST     → sube un COA (multipart: t, archivo, producto, lote, vencimiento, fechaEntrega,
 //             valores [JSON], notas). Queda guardado con su SHA-256 y no se puede cambiar.
+import { plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
@@ -60,6 +61,9 @@ export async function POST(req: Request) {
   const db = getSupabaseAdmin();
   const link = await linkProveedorVigente(db, clean(form.get("t"), 80));
   if (!link) return err(VENCIDO, 403);
+  if (await plantaSoloLectura(db, link.plant_id)) {
+    return err("La planta no está recibiendo certificados por este enlace por ahora. Mandalo por el medio de siempre.", 402);
+  }
 
   const producto = clean(form.get("producto"), 160);
   if (!producto) return err("Indicá el producto.");

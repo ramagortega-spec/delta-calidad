@@ -1,5 +1,6 @@
-// Cron diario (vercel.json, 16 h de Argentina). Hace tres cosas, cada una con su interruptor:
+// Cron diario (vercel.json, 16 h de Argentina). Hace estas cosas, cada una con su interruptor:
 // - Domingos: copia semanal de cada planta al bucket privado "respaldos" (RESPALDO_SEMANAL=true).
+// - Avisa por correo al DT y al dueño 7 días y 1 día antes de que termine la prueba gratis.
 // - Encola el recordatorio de lo que falta cargar hoy y el de CAPAs vencidas, y reintenta los
 //   avisos que fallaron en las últimas 24 h (solo con algún canal de avisos encendido).
 // Vercel manda "Authorization: Bearer <CRON_SECRET>"; sin ese secreto configurado no corre.
@@ -10,6 +11,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { avisosHabilitados, despachar, encolarCapasVencidas, encolarRecordatorios } from "@/lib/avisos";
 import { respaldoSemanalHabilitado } from "@/lib/flags";
 import { hacerRespaldos, tocaRespaldo } from "@/lib/respaldo";
+import { avisarFinDePrueba } from "@/lib/aviso-prueba";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,6 +38,14 @@ export async function GET(req: Request) {
       out.respaldo = { error: "Falló la copia semanal" };
       fallo = true;
     }
+  }
+
+  // Aviso de fin de la prueba gratis (7 y 1 día antes). Solo con el correo encendido.
+  try {
+    out.finDePrueba = await avisarFinDePrueba(db);
+  } catch (e) {
+    console.error("Aviso de fin de prueba", e instanceof Error ? e.message : e);
+    fallo = true;
   }
 
   if (!avisosHabilitados()) return NextResponse.json({ ...out, avisos: "apagados" }, { status: fallo ? 500 : 200 });

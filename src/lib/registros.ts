@@ -1,6 +1,7 @@
 // Lógica compartida de carga de registros (QR manual y foto de planilla). Solo servidor.
 // Un único lugar decide: quién firma (QR + PIN), qué es fuera de rango (datos del punto de
 // control, nunca del cliente) y cuándo se abre una CAPA de alerta.
+import { MENSAJE_SOLO_LECTURA_OPERARIO, plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { cartelReemplazado, MENSAJE_CARTEL_REEMPLAZADO } from "@/lib/puntos";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyQr } from "@/lib/qr-token";
@@ -51,6 +52,7 @@ export async function autenticar(
     .eq("slug", plantSlug)
     .single();
   if (!plant) throw new CargaError("Planta no encontrada.", 404);
+  if (await plantaSoloLectura(db, plant.id)) throw new CargaError(MENSAJE_SOLO_LECTURA_OPERARIO, 402);
 
   const { data: cpData } = await db
     .from("checkpoints")

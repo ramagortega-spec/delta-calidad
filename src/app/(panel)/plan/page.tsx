@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CreditCard } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
+import { acceso, DIAS_GRACIA } from "@/lib/plan-acceso";
 
 interface Plan {
   estado: string;
@@ -68,6 +69,7 @@ export default function PlanPage() {
     window.location.href = data.url;
   };
 
+  const acc = plan ? acceso({ plan_estado: plan.estado, prueba_hasta: plan.pruebaHasta }) : null;
   const puedePagar = plan && plan.cobroConfigurado && canWrite && plan.estado !== "activa";
 
   return (
@@ -86,6 +88,23 @@ export default function PlanPage() {
                 <span className="font-medium">Estado:</span> {ESTADO[plan.estado] ?? plan.estado}
                 {plan.estado === "prueba" && plan.pruebaHasta && ` hasta el ${fecha(plan.pruebaHasta)}`}
               </p>
+              {acc?.soloLectura && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                  Delta está en solo lectura desde el {fecha(acc.graciaHasta!)}: podés ver, exportar y emitir documentos,
+                  pero no cargar registros. Al contratar el plan se vuelve a cargar enseguida, con todo tu historial.
+                </p>
+              )}
+              {acc?.enGracia && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                  La prueba terminó. Podés seguir cargando hasta el {fecha(acc.graciaHasta!)}; si para entonces no
+                  contrataste el plan, Delta queda en solo lectura (vas a poder ver y exportar todo).
+                </p>
+              )}
+              {plan.estado === "prueba" && acc && !acc.enGracia && !acc.soloLectura && acc.graciaHasta && (
+                <p className="text-slate-500">
+                  Al terminar la prueba tenés {DIAS_GRACIA} días más para contratar sin dejar de cargar.
+                </p>
+              )}
               {plan.proximoPago && plan.estado === "activa" && <p>Próximo cobro: {fecha(plan.proximoPago)}.</p>}
               <p>
                 Precio: USD {plan.precioUsd} por planta por mes, operarios ilimitados.

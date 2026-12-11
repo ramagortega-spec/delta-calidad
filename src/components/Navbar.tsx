@@ -1,28 +1,43 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, MessageSquare, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
+import { acceso } from "@/lib/plan-acceso";
+import { FormComentario } from "@/components/FormComentario";
 
-/** Franja con el estado del plan de la planta elegida (prueba, pago pendiente, pausado). */
+const fechaCorta = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
+
+/** Franja con el estado del plan de la planta elegida (prueba, días de gracia, solo lectura, pago). */
 function AvisoPlan() {
   const pathname = usePathname();
   const { plant, canWrite } = usePlant();
   if (!plant || pathname === "/plan") return null;
   const estado = plant.plan_estado;
+  const a = acceso(plant);
   let texto: string | null = null;
-  if (estado === "prueba" && plant.prueba_hasta) {
+  let urgente = false;
+  if (a.soloLectura) {
+    texto = "Terminó la prueba gratis: Delta está en solo lectura. Podés ver y exportar todo; para volver a cargar registros, contratá el plan.";
+    urgente = true;
+  } else if (a.enGracia && a.graciaHasta) {
+    texto = `Tu prueba gratis terminó. Podés seguir cargando hasta el ${fechaCorta(a.graciaHasta)}; después Delta queda en solo lectura si no contratás el plan.`;
+    urgente = true;
+  } else if (estado === "prueba" && plant.prueba_hasta) {
     const dias = Math.ceil((new Date(plant.prueba_hasta).getTime() - Date.now()) / 86400_000);
-    texto = dias > 0 ? `Prueba gratis: ${dias === 1 ? "queda 1 día" : `quedan ${dias} días`}.` : "Tu prueba gratis terminó.";
+    texto = `Prueba gratis: ${dias <= 1 ? "queda 1 día" : `quedan ${dias} días`}.`;
   } else if (estado === "pendiente") texto = "Falta confirmar el pago del plan en Mercado Pago.";
   else if (estado === "pausada") texto = "El cobro del plan está pausado en Mercado Pago.";
   else if (estado === "cancelada") texto = "El plan de esta planta está cancelado.";
   if (!texto) return null;
-  const clase = "block bg-sky-50 px-4 py-2 text-center text-sm text-sky-900";
+  const clase = urgente
+    ? "block bg-amber-50 px-4 py-2 text-center text-sm text-amber-900"
+    : "block bg-sky-50 px-4 py-2 text-center text-sm text-sky-900";
   return canWrite ? (
-    <Link href="/plan" className={`${clase} hover:bg-sky-100`}>
+    <Link href="/plan" className={`${clase} ${urgente ? "hover:bg-amber-100" : "hover:bg-sky-100"}`}>
       {texto} <span className="font-semibold underline">Ver plan</span>
     </Link>
   ) : (
@@ -33,6 +48,7 @@ function AvisoPlan() {
 export function Navbar() {
   const pathname = usePathname();
   const { plants, plant, selectPlant, userEmail, signOut, mustChangePassword } = usePlant();
+  const [comentando, setComentando] = useState(false);
 
   const links = [
     { href: "/", label: "Tablero", icon: ClipboardCheck },
@@ -47,7 +63,7 @@ export function Navbar() {
 
   // Título de la pestaña del navegador según la sección ("Qué falta · Delta").
   useEffect(() => {
-    const extra: Record<string, string> = { "/cuenta": "Mi cuenta", "/plan": "Plan" };
+    const extra: Record<string, string> = { "/cuenta": "Mi cuenta", "/plan": "Plan", "/comentarios": "Comentarios" };
     const seccion = links.find((l) => l.href === pathname)?.label ?? extra[pathname];
     document.title = seccion ? `${seccion} · Delta` : "Delta";
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,6 +122,14 @@ export function Navbar() {
               </Link>
             );
           })}
+          <button
+            onClick={() => setComentando(true)}
+            title="Mandar un comentario"
+            aria-label="Mandar un comentario"
+            className="flex shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <MessageSquare className="h-4 w-4" aria-hidden="true" />
+          </button>
           <Link
             href="/cuenta"
             title={userEmail ? `Mi cuenta (${userEmail})` : "Mi cuenta"}
@@ -129,6 +153,7 @@ export function Navbar() {
         </nav>
       </div>
       <AvisoPlan />
+      {comentando && <FormComentario destino={{ plantId: plant?.id }} onClose={() => setComentando(false)} />}
       {mustChangePassword && pathname !== "/cuenta" && (
         <Link href="/cuenta" className="block bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 hover:bg-amber-100">
           Estás usando una contraseña temporal. <span className="font-semibold underline">Cambiala acá</span>.
