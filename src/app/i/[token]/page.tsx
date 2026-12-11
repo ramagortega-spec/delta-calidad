@@ -14,7 +14,7 @@ import type { PoesLog, TemperatureLog } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Delta · Carpeta para inspección",
+  title: "Carpeta para inspección",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
