@@ -83,7 +83,7 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Probado con Playwright contra el Supabase simulado: edición de RNE, alta de usuario nuevo, alta de usuario existente, quitar acceso, aviso y cambio de contraseña.
 - **[Claude]** Gestión de desvíos (CAPAs) en el tablero: "Gestionar" edita responsable, fecha límite, severidad, causa raíz y acción correctiva, y cambia el estado. Para cerrar se exigen causa raíz y acción correctiva (también en `POST /api/capas/[id]/estado`). Cada cierre deja una entrada en la bitácora del DT (append-only). Las vencidas se marcan en rojo y las abiertas van primero. La carpeta y el CSV muestran causa raíz y fecha de cierre. `POST /api/capas/[id]`.
 
-## 2026-12-11 (avisos por WhatsApp)
+## 2026-12-11 (avisos por correo y WhatsApp)
 - **[Claude]** Pedido de Ramiro: "Empezá por los avisos". Primer paso de la Fase 2 (WhatsApp), apagado por defecto (`AVISOS_WHATSAPP_HABILITADOS`).
   - Migración `supabase/migrations/20261214_avisos_whatsapp.sql` (idempotente): `avisos_destinatarios` (nombre, número, desvíos con severidad mínima, recordatorio) y `avisos_whatsapp` (cola y registro de cada mensaje, clave única por tipo, referencia y destinatario). Lectura para miembros de la planta; escritura solo con service role. Probada en Postgres 16 local.
   - `src/lib/whatsapp.ts`: envío de plantillas por la Cloud API (`POST /{version}/{phone-number-id}/messages`), limpieza de parámetros y normalización de números.
@@ -91,3 +91,8 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - `GET /api/cron/avisos` con `CRON_SECRET` y `vercel.json` (todos los días a las 16:00 de Argentina).
   - Ajustes > **Avisos por WhatsApp**: alta, edición y baja de destinatarios, botón Probar y últimos avisos. `GET/POST /api/configuracion/avisos` (rol DT o dueño para escribir).
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro, la cuenta de Meta y las dos plantillas aprobadas (ver README).
+- **[Claude]** Pedido de Ramiro: avisos "por correo por lo menos hasta que tenga un ingreso para la api de wpp". Los mismos avisos salen también por correo, con su propio interruptor (`AVISOS_CORREO_HABILITADOS`); WhatsApp queda listo para encender después.
+  - `src/lib/correo.ts`: envío por la API de Resend con `fetch` (sin dependencias nuevas), con clave de idempotencia por aviso.
+  - La migración pasa a `20261214_avisos.sql`: los destinatarios tienen correo, WhatsApp o los dos, y la cola se llama `avisos_enviados`, con una fila por destinatario y canal. Como no estaba aplicada, se reescribió en lugar de agregar otra.
+  - Ajustes > **Avisos por correo y WhatsApp**: campo de correo, Probar manda por cada canal encendido, y los últimos avisos muestran el canal.
+  - Sin aplicar ni desplegar: requiere OK de Ramiro, la cuenta de Resend y un dominio verificado para mandar a clientes (ver README).

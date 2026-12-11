@@ -84,12 +84,19 @@ Los documentos emitidos desde ahora usan el hash versión 2, que incluye el COA 
 ### Cómo funciona la verificación
 Al emitir un informe o una carpeta, el servidor junta los registros del período que existían en ese instante, calcula un SHA-256 de su contenido (sin el estado de las CAPAs, que cambia) y lo guarda en `issued_documents`. El QR del PDF lleva a `/v/<id>`, que vuelve a juntar lo mismo con el mismo corte y compara. Como los registros son append-only con hora del servidor, el hash solo cambia si alguien altera la base por fuera de Delta.
 
-## Avisos por WhatsApp (desde 2026-12-11)
-Delta avisa por WhatsApp al DT, al dueño o al encargado cuando se abre un desvío (fuera de rango, POES no conforme, recepción con observaciones o reporte manual) y, una vez por día, qué falta cargar. **Apagado por defecto**: sin `AVISOS_WHATSAPP_HABILITADOS=true` no se encola ni se envía nada.
+## Avisos por correo y WhatsApp (desde 2026-12-11)
+Delta avisa al DT, al dueño o al encargado cuando se abre un desvío (fuera de rango, POES no conforme, recepción con observaciones o reporte manual) y, una vez por día, qué falta cargar. Hay dos canales, cada uno con su interruptor y **apagados por defecto**: sin `AVISOS_CORREO_HABILITADOS=true` ni `AVISOS_WHATSAPP_HABILITADOS=true` no se encola ni se envía nada. Se puede encender solo el correo y sumar WhatsApp después, sin cambiar código.
 
-Usa la WhatsApp Business Cloud API de Meta, sin intermediarios. Meta cobra cada plantilla entregada (en Argentina, unos USD 0,026 por mensaje de categoría utility, tarifa vigente desde el 1/10/2026).
+- **Correo**: usa la API de [Resend](https://resend.com/docs/api-reference/emails/send-email) (llamada con `fetch`, sin dependencias nuevas). El plan gratis incluye 3.000 correos por mes y 100 por día (resend.com/pricing, consultado el 11/12/2026).
+- **WhatsApp**: usa la WhatsApp Business Cloud API de Meta, sin intermediarios. Meta cobra cada plantilla entregada (en Argentina, unos USD 0,026 por mensaje de categoría utility, tarifa vigente desde el 1/10/2026).
 
-### Lo que hay que crear en Meta (una sola vez)
+### Correo: lo que hay que crear (una sola vez)
+1. Una cuenta en resend.com (plan gratis).
+2. Una clave de API en *API Keys*, con permiso *Sending access*.
+3. El remitente. Con el remitente de prueba `onboarding@resend.dev` los correos **solo llegan al correo con el que se creó la cuenta de Resend**: sirve para probar, no para los clientes. Para mandar a cualquier destinatario hay que tener un dominio propio (por ejemplo `deltacalidad.com.ar`), agregarlo en *Domains* y cargar en su DNS los registros que muestra Resend (SPF y DKIM) hasta que figure como verificado. `delta-calidad.vercel.app` no sirve, porque su DNS es de Vercel.
+4. Con el dominio verificado, el remitente queda, por ejemplo, `Delta <avisos@deltacalidad.com.ar>`.
+
+### WhatsApp (para más adelante): lo que hay que crear en Meta
 1. Una cuenta de Meta (Facebook o cuenta administrada) y el registro de desarrollador en developers.facebook.com.
 2. Una app nueva con el caso de uso WhatsApp, dentro de un portafolio comercial (Business Manager) de Delta.
 3. Un número propio para Delta que **no** esté usado en la app de WhatsApp (o borrar esa cuenta antes). Mientras tanto sirve el número de prueba que Meta crea en la app.
@@ -107,13 +114,18 @@ Usa la WhatsApp Business Cloud API de Meta, sin intermediarios. Meta cobra cada 
      Ejemplos para Meta: `Pastas La Demo`, `Cámara 1 (1 registro) y POES Elaboración (1 registro)`.
 
 ### Activar
-1. Aplicar `supabase/migrations/20261214_avisos_whatsapp.sql` (después de `20261213_coa.sql`). Es idempotente.
-2. Configurar en Vercel (solo servidor): `AVISOS_WHATSAPP_HABILITADOS=true`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (el id del número que muestra la app de Meta en *API Setup*, no el teléfono) y `CRON_SECRET` (16+ caracteres; `openssl rand -base64 32`). Opcionales: `WHATSAPP_API_VERSION` (por defecto `v23.0`), `WHATSAPP_IDIOMA` (`es_AR`), `WHATSAPP_PLANTILLA_DESVIO`, `WHATSAPP_PLANTILLA_RECORDATORIO`.
+1. Aplicar `supabase/migrations/20261214_avisos.sql` (después de `20261213_coa.sql`). Es idempotente.
+2. Configurar en Vercel (solo servidor, nunca con `NEXT_PUBLIC_`):
+   - Siempre: `CRON_SECRET` (16+ caracteres; `openssl rand -base64 32`).
+   - Correo: `AVISOS_CORREO_HABILITADOS=true`, `RESEND_API_KEY` y `AVISOS_CORREO_REMITENTE`. Opcionales: `AVISOS_CORREO_RESPONDER_A` (a dónde van las respuestas) y `AVISOS_URL_DELTA` (enlace del correo; si falta, se usa el dominio de producción que da Vercel).
+   - WhatsApp: `AVISOS_WHATSAPP_HABILITADOS=true`, `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID` (el id del número que muestra la app de Meta en *API Setup*, no el teléfono). Opcionales: `WHATSAPP_API_VERSION` (por defecto `v23.0`), `WHATSAPP_IDIOMA` (`es_AR`), `WHATSAPP_PLANTILLA_DESVIO`, `WHATSAPP_PLANTILLA_RECORDATORIO`.
 3. Desplegar. `vercel.json` programa `/api/cron/avisos` todos los días a las 19:00 UTC (16:00 en Argentina): encola el recordatorio y reintenta los avisos que fallaron.
-4. En **Ajustes > Avisos por WhatsApp** cargar los números (549 + área sin 0 + número sin 15) y tocar **Probar**.
+4. En **Ajustes > Avisos por correo y WhatsApp** cargar los destinatarios (correo, WhatsApp o los dos; el número va con 549 + área sin 0 + número sin 15) y tocar **Probar**.
 
 ### Cómo funciona
-- Al abrirse un desvío, Delta responde al operario y recién después (`after()` de Next.js) encola un aviso por destinatario en `avisos_whatsapp` y lo envía. Si WhatsApp falla, la carga no falla: el aviso queda en estado `error` y el cron lo reintenta (hasta 3 intentos en 24 h).
-- Cada destinatario elige si recibe desvíos (y desde qué severidad) y el recordatorio. Un aviso por desvío y persona (clave única); como máximo 20 avisos de desvío por hora por planta (los demás quedan `omitido`).
+- Al abrirse un desvío, Delta responde al operario y recién después (`after()` de Next.js) encola en `avisos_enviados` un aviso por destinatario y por canal encendido, y lo envía. Si el envío falla, la carga no falla: el aviso queda en estado `error` y el cron lo reintenta (hasta 3 intentos en 24 h). Los correos llevan una clave de idempotencia para que un reintento no duplique un correo que Resend ya aceptó.
+- Cada destinatario elige si recibe desvíos (y desde qué severidad) y el recordatorio. Un aviso por desvío, persona y canal (clave única); como máximo 20 avisos de desvío por hora por planta (los demás quedan `omitido`).
+- Un canal apagado no encola nada: los números de WhatsApp se pueden cargar desde ya y empiezan a recibir cuando se encienda ese canal.
 - El recordatorio incluye los puntos diarios con registros pendientes, los semanales de viernes a domingo y los mensuales en los últimos 5 días del mes. Si no falta nada, no se manda.
-- Ajustes muestra los últimos 20 avisos con su estado.
+- El correo dice lo mismo que la plantilla de WhatsApp, con un enlace al tablero (desvío) o a Pendientes (recordatorio).
+- Ajustes muestra los últimos 20 avisos con su canal y su estado.

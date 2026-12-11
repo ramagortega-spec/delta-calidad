@@ -1,7 +1,7 @@
 "use client";
 
-// Ajustes > Avisos por WhatsApp: quién recibe los avisos de desvíos y el recordatorio diario de
-// lo que falta cargar. Los números se guardan en formato internacional, solo dígitos.
+// Ajustes > Avisos: quién recibe por correo o WhatsApp los avisos de desvíos y el recordatorio
+// diario de lo que falta cargar. Los números se guardan en formato internacional, solo dígitos.
 import { useCallback, useEffect, useState } from "react";
 import { BellRing, Plus } from "lucide-react";
 import { formatDateTimeAR } from "@/lib/format";
@@ -10,7 +10,8 @@ import type { CapaSeverity } from "@/lib/types";
 interface Destinatario {
   id: string;
   name: string;
-  phone: string;
+  email: string | null;
+  phone: string | null;
   desvios: boolean;
   severidad_minima: CapaSeverity;
   recordatorio: boolean;
@@ -21,6 +22,7 @@ interface Destinatario {
 interface AvisoReciente {
   id: string;
   destinatario_id: string;
+  canal: "correo" | "whatsapp";
   kind: "desvio" | "recordatorio";
   status: "pendiente" | "enviado" | "error" | "omitido";
   error: string | null;
@@ -30,6 +32,7 @@ interface AvisoReciente {
 interface Form {
   id?: string;
   name: string;
+  email: string;
   phone: string;
   desvios: boolean;
   severidadMinima: CapaSeverity;
@@ -52,8 +55,10 @@ const ESTADO_LABEL: Record<AvisoReciente["status"], string> = {
 
 const input = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
-export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrite: boolean }) {
-  const [habilitados, setHabilitados] = useState(false);
+type Canal = "correo" | "whatsapp";
+
+export function Avisos({ plantId, canWrite }: { plantId: string; canWrite: boolean }) {
+  const [canales, setCanales] = useState<Canal[]>([]);
   const [lista, setLista] = useState<Destinatario[]>([]);
   const [ultimos, setUltimos] = useState<AvisoReciente[]>([]);
   const [form, setForm] = useState<Form | null>(null);
@@ -67,7 +72,7 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
     const r = await fetch(`/api/configuracion/avisos?plantId=${plantId}`, { cache: "no-store" })
       .then((x) => x.json())
       .catch(() => ({ error: "No se pudieron leer los avisos" }));
-    setHabilitados(Boolean(r.habilitados));
+    setCanales(Array.isArray(r.canales) ? r.canales : []);
     setLista(Array.isArray(r.destinatarios) ? r.destinatarios : []);
     setUltimos(Array.isArray(r.ultimos) ? r.ultimos : []);
     setError(r.error ?? null);
@@ -91,9 +96,9 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
     setSaving(false);
     if (!res.ok) {
       setError(j.error ?? "No se pudo guardar");
-      return false;
+      return null;
     }
-    return true;
+    return j as { fallas?: string[] };
   };
 
   const guardar = async (e: React.FormEvent) => {
@@ -114,10 +119,15 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
   };
 
   const probar = async (d: Destinatario) => {
-    if (await enviar({ accion: "probar", id: d.id })) {
-      setAviso(`Mensaje de prueba enviado a ${d.name}. Si no llega en unos minutos, revisá el número.`);
+    const j = await enviar({ accion: "probar", id: d.id });
+    if (j) {
+      setAviso(`Mensaje de prueba enviado a ${d.name}. Si no llega en unos minutos, revisá el correo (y la carpeta de spam) o el número.`);
+      if (j.fallas?.length) setError(j.fallas.join(". "));
     }
   };
+
+  const puedeProbar = (d: Destinatario) =>
+    (canales.includes("correo") && Boolean(d.email)) || (canales.includes("whatsapp") && Boolean(d.phone));
 
   const nombre = (id: string) => lista.find((d) => d.id === id)?.name ?? "—";
 
@@ -125,25 +135,32 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-          <BellRing className="h-5 w-5 text-slate-500" /> Avisos por WhatsApp
+          <BellRing className="h-5 w-5 text-slate-500" /> Avisos por correo y WhatsApp
         </h2>
         {canWrite && !form && (
           <button
             onClick={() => {
               setAviso(null);
-              setForm({ name: "", phone: "", desvios: true, severidadMinima: "baja", recordatorio: true });
+              setForm({ name: "", email: "", phone: "", desvios: true, severidadMinima: "baja", recordatorio: true });
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
           >
-            <Plus className="h-4 w-4" /> Agregar número
+            <Plus className="h-4 w-4" /> Agregar destinatario
           </button>
         )}
       </div>
 
-      {!loading && !habilitados && (
+      {!loading && canales.length === 0 && (
         <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          Los avisos todavía no están conectados a WhatsApp en el servidor. Podés cargar los números igual: empiezan a
-          llegar cuando se configure la cuenta.
+          Los avisos todavía no están conectados en el servidor. Podés cargar los destinatarios igual: empiezan a
+          llegar cuando se configure el correo o WhatsApp.
+        </p>
+      )}
+      {!loading && canales.length === 1 && (
+        <p className="mb-3 text-xs text-slate-500">
+          {canales[0] === "correo"
+            ? "Por ahora los avisos salen solo por correo. Los números de WhatsApp quedan guardados para cuando se active."
+            : "Por ahora los avisos salen solo por WhatsApp. Los correos quedan guardados para cuando se active."}
         </p>
       )}
       {error && <p className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -156,9 +173,18 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Lic. Ana Gómez" className={input} />
           </label>
           <label className="text-sm">
-            <span className="font-semibold text-slate-800">WhatsApp *</span>
+            <span className="font-semibold text-slate-800">Correo</span>
             <input
-              required
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              placeholder="ana@empresa.com.ar"
+              className={input}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="font-semibold text-slate-800">WhatsApp</span>
+            <input
               inputMode="tel"
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -166,7 +192,8 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
               className={input}
             />
             <span className="mt-1 block text-xs text-slate-500">
-              Código de país + 9 + código de área sin 0 + número sin 15. Ejemplo: 54 9 11 2345 6789.
+              Código de país + 9 + código de área sin 0 + número sin 15. Ejemplo: 54 9 11 2345 6789. Poné un
+              correo, un WhatsApp o los dos.
             </span>
           </label>
           <label className="flex items-center gap-2 text-sm">
@@ -208,7 +235,7 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
           <thead>
             <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <th className="px-4 py-2">Nombre</th>
-              <th className="px-4 py-2">WhatsApp</th>
+              <th className="px-4 py-2">Correo y WhatsApp</th>
               <th className="px-4 py-2">Recibe</th>
               <th className="px-4 py-2" />
             </tr>
@@ -219,7 +246,10 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
               .map((d) => (
                 <tr key={d.id}>
                   <td className="px-4 py-2.5 font-medium">{d.name}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs">+{d.phone}</td>
+                  <td className="px-4 py-2.5 text-xs">
+                    {d.email && <div>{d.email}</div>}
+                    {d.phone && <div className="font-mono">+{d.phone}</div>}
+                  </td>
                   <td className="px-4 py-2.5 text-xs">
                     {[d.desvios && `Desvíos (${SEV_LABEL[d.severidad_minima].toLowerCase()})`, d.recordatorio && "Recordatorio diario"]
                       .filter(Boolean)
@@ -228,7 +258,7 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
                   <td className="space-x-3 px-4 py-2.5 text-right text-xs">
                     {canWrite && (
                       <>
-                        {habilitados && (
+                        {puedeProbar(d) && (
                           <button disabled={saving} onClick={() => probar(d)} className="font-semibold text-slate-600 hover:underline">
                             Probar
                           </button>
@@ -238,7 +268,8 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
                             setForm({
                               id: d.id,
                               name: d.name,
-                              phone: d.phone,
+                              email: d.email ?? "",
+                              phone: d.phone ?? "",
                               desvios: d.desvios,
                               severidadMinima: d.severidad_minima,
                               recordatorio: d.recordatorio,
@@ -274,7 +305,8 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
             {ultimos.map((a) => (
               <li key={a.id} className="flex flex-wrap justify-between gap-2 px-4 py-2 text-xs">
                 <span>
-                  {formatDateTimeAR(a.created_at)} · {a.kind === "desvio" ? "Desvío" : "Recordatorio"} a {nombre(a.destinatario_id)}
+                  {formatDateTimeAR(a.created_at)} · {a.kind === "desvio" ? "Desvío" : "Recordatorio"} a {nombre(a.destinatario_id)} por{" "}
+                  {a.canal === "correo" ? "correo" : "WhatsApp"}
                 </span>
                 <span className={a.status === "error" ? "text-red-700" : a.status === "enviado" ? "text-emerald-700" : "text-slate-500"}>
                   {ESTADO_LABEL[a.status]}
@@ -286,7 +318,7 @@ export function AvisosWhatsApp({ plantId, canWrite }: { plantId: string; canWrit
         </details>
       )}
       <p className="mt-2 text-xs text-slate-500">
-        Llega un solo aviso por desvío y por persona, con un máximo de 20 avisos de desvío por hora por planta.
+        Llega un solo aviso por desvío, por persona y por canal, con un máximo de 20 avisos de desvío por hora por planta.
       </p>
     </section>
   );

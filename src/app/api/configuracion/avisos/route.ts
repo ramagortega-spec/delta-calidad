@@ -1,14 +1,16 @@
-// Destinatarios de los avisos por WhatsApp de una planta: listar, dar de alta, editar,
+// Destinatarios de los avisos por correo y WhatsApp de una planta: listar, dar de alta, editar,
 // desactivar y mandar un mensaje de prueba. Cualquier miembro ve la lista y los últimos
 // avisos; escribir exige rol DT o dueño.
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
 import { clean, SEVERITIES } from "@/lib/registros";
-import { PLANTILLAS, avisosHabilitados, enviarPlantilla, normalizarTelefono } from "@/lib/whatsapp";
+import { canalesHabilitados, enviarAviso, porCanal } from "@/lib/avisos";
+import { normalizarCorreo } from "@/lib/correo";
+import { PLANTILLAS, normalizarTelefono } from "@/lib/whatsapp";
 import type { CapaSeverity } from "@/lib/types";
 
-const COLS = "id, name, phone, desvios, severidad_minima, recordatorio, active, created_at";
+const COLS = "id, name, email, phone, desvios, severidad_minima, recordatorio, active, created_at";
 
 export async function GET(req: Request) {
   const plantId = clean(new URL(req.url).searchParams.get("plantId"), 64);
@@ -18,15 +20,15 @@ export async function GET(req: Request) {
   const [dest, ultimos] = await Promise.all([
     db.from("avisos_destinatarios").select(COLS).eq("plant_id", plantId).order("active", { ascending: false }).order("name"),
     db
-      .from("avisos_whatsapp")
-      .select("id, destinatario_id, kind, status, error, created_at, sent_at")
+      .from("avisos_enviados")
+      .select("id, destinatario_id, canal, kind, status, error, created_at, sent_at")
       .eq("plant_id", plantId)
       .order("created_at", { ascending: false })
       .limit(20),
   ]);
   if (dest.error) return NextResponse.json({ error: "No se pudieron leer los destinatarios" }, { status: 500 });
   return NextResponse.json({
-    habilitados: avisosHabilitados(),
+    canales: canalesHabilitados(),
     destinatarios: dest.data ?? [],
     ultimos: ultimos.data ?? [],
   });
@@ -38,6 +40,7 @@ export async function POST(req: Request) {
     accion?: "guardar" | "desactivar" | "probar";
     id?: string;
     name?: string;
+    email?: string;
     phone?: string;
     desvios?: boolean;
     severidadMinima?: string;
@@ -58,31 +61,44 @@ export async function POST(req: Request) {
   }
 
   if (body?.accion === "probar") {
-    if (!avisosHabilitados()) {
-      return NextResponse.json({ error: "Los avisos por WhatsApp no están configurados en el servidor" }, { status: 409 });
-    }
     const { data: d } = await db
       .from("avisos_destinatarios")
-      .select("phone")
+      .select("email, phone")
       .eq("id", id)
       .eq("plant_id", plantId)
       .eq("active", true)
       .maybeSingle();
     if (!d) return NextResponse.json({ error: "Destinatario no encontrado" }, { status: 404 });
+    const destinos = porCanal(d);
+    if (destinos.length === 0) {
+      return NextResponse.json(
+        { error: "No hay un canal de avisos configurado en el servidor para el correo o el número de este destinatario" },
+        { status: 409 }
+      );
+    }
     const { data: plant } = await db.from("plants").select("name").eq("id", plantId).single();
-    const r = await enviarPlantilla({
-      to: d.phone,
-      template: PLANTILLAS.desvio(),
-      parametros: [plant?.name ?? "la planta", "baja", "Mensaje de prueba de los avisos de Delta"],
-    });
-    if (!r.ok) return NextResponse.json({ error: `WhatsApp no aceptó el mensaje: ${r.error}` }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    const params = [plant?.name ?? "la planta", "baja", "Mensaje de prueba de los avisos de Delta"];
+    const fallas: string[] = [];
+    const enviados: string[] = [];
+    for (const { canal, destino } of destinos) {
+      const r = await enviarAviso({ canal, kind: "desvio", destino, template: PLANTILLAS.desvio(), params });
+      const nombre = canal === "correo" ? "El correo" : "WhatsApp";
+      if (r.ok) enviados.push(canal);
+      else fallas.push(`${nombre} no aceptó el mensaje: ${r.error}`);
+    }
+    if (enviados.length === 0) return NextResponse.json({ error: fallas.join(". ") }, { status: 502 });
+    return NextResponse.json({ ok: true, enviados, fallas });
   }
 
   const name = clean(body?.name, 80);
-  const phone = normalizarTelefono(body?.phone);
+  const emailTxt = typeof body?.email === "string" ? body.email.trim() : "";
+  const phoneTxt = typeof body?.phone === "string" ? body.phone.trim() : "";
+  const email = emailTxt ? normalizarCorreo(emailTxt) : null;
+  const phone = phoneTxt ? normalizarTelefono(phoneTxt) : null;
   if (!name) return NextResponse.json({ error: "Poné el nombre" }, { status: 400 });
-  if (!phone) {
+  if (!emailTxt && !phoneTxt) return NextResponse.json({ error: "Poné un correo, un WhatsApp o los dos" }, { status: 400 });
+  if (emailTxt && !email) return NextResponse.json({ error: "Revisá el correo" }, { status: 400 });
+  if (phoneTxt && !phone) {
     return NextResponse.json(
       { error: "Revisá el número: con código de país y sin 0 ni 15 (por ejemplo 5491123456789)" },
       { status: 400 }
@@ -91,6 +107,7 @@ export async function POST(req: Request) {
   const sev = clean(body?.severidadMinima, 10) as CapaSeverity;
   const fila = {
     name,
+    email,
     phone,
     desvios: body?.desvios !== false,
     severidad_minima: SEVERITIES.includes(sev) ? sev : "baja",
@@ -103,7 +120,7 @@ export async function POST(req: Request) {
   if (error || !data) {
     const repetido = error?.code === "23505";
     return NextResponse.json(
-      { error: repetido ? "Ese número ya recibe avisos de esta planta" : "No se pudo guardar el destinatario" },
+      { error: repetido ? "Ese correo o ese número ya recibe avisos de esta planta" : "No se pudo guardar el destinatario" },
       { status: repetido ? 409 : 500 }
     );
   }

@@ -1,11 +1,10 @@
-// Cron diario de avisos por WhatsApp (vercel.json). Encola el recordatorio de lo que falta
+// Cron diario de avisos por correo y WhatsApp (vercel.json). Encola el recordatorio de lo que falta
 // cargar hoy y reintenta los avisos que fallaron en las últimas 24 h.
 // Vercel manda "Authorization: Bearer <CRON_SECRET>"; sin ese secreto configurado no corre.
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { despachar, encolarRecordatorios } from "@/lib/avisos";
-import { avisosHabilitados } from "@/lib/whatsapp";
+import { avisosHabilitados, despachar, encolarRecordatorios } from "@/lib/avisos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;

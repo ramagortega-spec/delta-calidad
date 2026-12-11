@@ -10,7 +10,7 @@
 //   WHATSAPP_PLANTILLA_DESVIO          opcional, por defecto delta_desvio
 //   WHATSAPP_PLANTILLA_RECORDATORIO    opcional, por defecto delta_recordatorio
 
-export function avisosHabilitados(): boolean {
+export function whatsappHabilitado(): boolean {
   return (
     process.env.AVISOS_WHATSAPP_HABILITADOS === "true" &&
     Boolean(process.env.WHATSAPP_ACCESS_TOKEN) &&

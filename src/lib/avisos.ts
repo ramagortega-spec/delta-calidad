@@ -1,17 +1,19 @@
-// Avisos por WhatsApp: encolar y enviar. Solo servidor (usa service role).
+// Avisos por correo y por WhatsApp: encolar y enviar. Solo servidor (usa service role).
 // - Desvío nuevo: al abrirse una CAPA (fuera de rango, POES no conforme, recepción con
 //   observaciones o reporte manual) se avisa a los destinatarios de la planta.
 // - Recordatorio: una vez por día (cron) se avisa qué falta cargar en el período en curso.
-// Cada aviso queda en avisos_whatsapp con su estado; la clave única (tipo, referencia,
-// destinatario) impide mandarlo dos veces. Si el envío falla, el cron lo reintenta.
+// Cada aviso queda en avisos_enviados, una fila por destinatario y canal encendido, con su
+// estado; la clave única (tipo, referencia, destinatario, canal) impide mandarlo dos veces.
+// Si el envío falla, el cron lo reintenta. Un canal apagado no encola nada.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { diaAR, estadoPunto } from "@/lib/agenda";
-import { listaFaltantes, tocaRecordar } from "@/lib/avisos-texto";
+import { listaFaltantes, textoCorreo, tocaRecordar } from "@/lib/avisos-texto";
+import { correoHabilitado, enviarCorreo } from "@/lib/correo";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import { ordenPuntos } from "@/lib/format";
-import { PLANTILLAS, avisosHabilitados, enviarPlantilla } from "@/lib/whatsapp";
+import { PLANTILLAS, enviarPlantilla, whatsappHabilitado } from "@/lib/whatsapp";
 import type { CapaSeverity, Checkpoint } from "@/lib/types";
 
 const NIVEL: Record<CapaSeverity, number> = { baja: 0, media: 1, alta: 2, critica: 3 };
@@ -20,11 +22,26 @@ const SEVERIDAD_TEXTO: Record<CapaSeverity, string> = { baja: "baja", media: "me
 const MAX_DESVIOS_POR_HORA = 20;
 const MAX_INTENTOS = 3;
 
+export type Canal = "correo" | "whatsapp";
+
+/** Canales con sus variables cargadas y encendidos. */
+export function canalesHabilitados(): Canal[] {
+  const c: Canal[] = [];
+  if (correoHabilitado()) c.push("correo");
+  if (whatsappHabilitado()) c.push("whatsapp");
+  return c;
+}
+
+export function avisosHabilitados(): boolean {
+  return canalesHabilitados().length > 0;
+}
+
 export interface Destinatario {
   id: string;
   plant_id: string;
   name: string;
-  phone: string;
+  email: string | null;
+  phone: string | null;
   desvios: boolean;
   severidad_minima: CapaSeverity;
   recordatorio: boolean;
@@ -34,9 +51,10 @@ export interface Destinatario {
 interface FilaAviso {
   plant_id: string;
   destinatario_id: string;
+  canal: Canal;
   kind: "desvio" | "recordatorio";
   ref: string;
-  phone: string;
+  destino: string;
   template: string;
   params: string[];
   status?: "pendiente" | "omitido";
@@ -55,7 +73,7 @@ export function programarAvisoDesvio(capaId: string | null | undefined): void {
       const ids = await encolarDesvio(db, capaId);
       if (ids.length) await despachar(db, ids);
     } catch (e) {
-      console.error("Aviso de desvío por WhatsApp", e instanceof Error ? e.message : e);
+      console.error("Aviso de desvío", e instanceof Error ? e.message : e);
     }
   };
   try {
@@ -89,24 +107,28 @@ export async function encolarDesvio(db: SupabaseClient, capaId: string): Promise
 
   const haceUnaHora = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count } = await db
-    .from("avisos_whatsapp")
+    .from("avisos_enviados")
     .select("id", { count: "exact", head: true })
     .eq("plant_id", capa.plant_id)
     .eq("kind", "desvio")
     .gte("created_at", haceUnaHora);
   const excedido = (count ?? 0) >= MAX_DESVIOS_POR_HORA;
 
-  const filas: FilaAviso[] = lista.map((d) => ({
-    plant_id: capa.plant_id,
-    destinatario_id: d.id,
-    kind: "desvio",
-    ref: capa.id,
-    phone: d.phone,
-    template: PLANTILLAS.desvio(),
-    params: [plant?.name ?? "la planta", SEVERIDAD_TEXTO[severidad], capa.title],
-    status: excedido ? "omitido" : "pendiente",
-    error: excedido ? `Más de ${MAX_DESVIOS_POR_HORA} avisos de desvío en la última hora` : null,
-  }));
+  const params = [plant?.name ?? "la planta", SEVERIDAD_TEXTO[severidad], capa.title];
+  const filas: FilaAviso[] = lista.flatMap((d) =>
+    porCanal(d).map(({ canal, destino }) => ({
+      plant_id: capa.plant_id,
+      destinatario_id: d.id,
+      canal,
+      kind: "desvio" as const,
+      ref: capa.id,
+      destino,
+      template: canal === "whatsapp" ? PLANTILLAS.desvio() : "desvio",
+      params,
+      status: excedido ? ("omitido" as const) : ("pendiente" as const),
+      error: excedido ? `Más de ${MAX_DESVIOS_POR_HORA} avisos de desvío en la última hora` : null,
+    }))
+  );
   return insertar(db, filas);
 }
 
@@ -137,30 +159,45 @@ export async function encolarRecordatorios(db: SupabaseClient, ahora: Date = new
       .sort((a, b) => ordenPuntos(a.cp, b.cp));
     if (faltantes.length === 0) continue;
     const plantName = (plants ?? []).find((p) => p.id === plantId)?.name ?? "la planta";
+    const params = [plantName, listaFaltantes(faltantes)];
     filas.push(
       ...dest
         .filter((d) => d.plant_id === plantId)
-        .map((d) => ({
-          plant_id: plantId,
-          destinatario_id: d.id,
-          kind: "recordatorio" as const,
-          ref: hoy,
-          phone: d.phone,
-          template: PLANTILLAS.recordatorio(),
-          params: [plantName, listaFaltantes(faltantes)],
-        }))
+        .flatMap((d) =>
+          porCanal(d).map(({ canal, destino }) => ({
+            plant_id: plantId,
+            destinatario_id: d.id,
+            canal,
+            kind: "recordatorio" as const,
+            ref: hoy,
+            destino,
+            template: canal === "whatsapp" ? PLANTILLAS.recordatorio() : "recordatorio",
+            params,
+          }))
+        )
     );
   }
   return insertar(db, filas);
 }
 
+/** Los canales encendidos por los que este destinatario puede recibir, con su destino. */
+export function porCanal(
+  d: Pick<Destinatario, "email" | "phone">,
+  canales: Canal[] = canalesHabilitados()
+): { canal: Canal; destino: string }[] {
+  const out: { canal: Canal; destino: string }[] = [];
+  if (canales.includes("correo") && d.email) out.push({ canal: "correo", destino: d.email });
+  if (canales.includes("whatsapp") && d.phone) out.push({ canal: "whatsapp", destino: d.phone });
+  return out;
+}
+
 async function insertar(db: SupabaseClient, filas: FilaAviso[]): Promise<string[]> {
   if (filas.length === 0) return [];
   const { data, error } = await db
-    .from("avisos_whatsapp")
+    .from("avisos_enviados")
     .upsert(
       filas.map((f) => ({ ...f, status: f.status ?? "pendiente", error: f.error ?? null })),
-      { onConflict: "kind,ref,destinatario_id", ignoreDuplicates: true }
+      { onConflict: "kind,ref,destinatario_id,canal", ignoreDuplicates: true }
     )
     .select("id, status");
   if (error) throw new Error(`No se pudieron encolar los avisos: ${error.message}`);
@@ -172,26 +209,26 @@ export async function despachar(
   db: SupabaseClient,
   ids?: string[]
 ): Promise<{ enviados: number; errores: number }> {
+  const canales = canalesHabilitados();
+  if (canales.length === 0) return { enviados: 0, errores: 0 };
   let q = db
-    .from("avisos_whatsapp")
-    .select("id, phone, template, params, attempts")
+    .from("avisos_enviados")
+    .select("id, canal, kind, destino, template, params, attempts")
     .in("status", ["pendiente", "error"])
+    .in("canal", canales)
     .lt("attempts", MAX_INTENTOS);
   q = ids ? q.in("id", ids) : q.gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   const { data } = await q.order("created_at").limit(500);
   let enviados = 0;
   let errores = 0;
   for (const a of data ?? []) {
-    const r = await enviarPlantilla({
-      to: a.phone,
-      template: a.template,
-      parametros: Array.isArray(a.params) ? (a.params as string[]) : [],
-    });
+    const params = Array.isArray(a.params) ? (a.params as string[]) : [];
+    const r = await enviarAviso({ canal: a.canal as Canal, kind: a.kind, destino: a.destino, template: a.template, params, id: a.id });
     await db
-      .from("avisos_whatsapp")
+      .from("avisos_enviados")
       .update(
         r.ok
-          ? { status: "enviado", wa_message_id: r.messageId ?? null, error: null, sent_at: new Date().toISOString(), attempts: a.attempts + 1 }
+          ? { status: "enviado", proveedor_id: r.messageId ?? null, error: null, sent_at: new Date().toISOString(), attempts: a.attempts + 1 }
           : { status: "error", error: r.error ?? "Error desconocido", attempts: a.attempts + 1 }
       )
       .eq("id", a.id);
@@ -199,4 +236,21 @@ export async function despachar(
     else errores++;
   }
   return { enviados, errores };
+}
+
+/** Envía un aviso por su canal. */
+export async function enviarAviso(a: {
+  canal: Canal;
+  kind: "desvio" | "recordatorio";
+  destino: string;
+  template: string;
+  params: string[];
+  /** id de la fila: clave de idempotencia del correo. */
+  id?: string;
+}): Promise<{ ok: boolean; messageId?: string; error?: string }> {
+  if (a.canal === "correo") {
+    const t = textoCorreo(a.kind, a.params);
+    return enviarCorreo({ to: a.destino, asunto: t.asunto, texto: t.texto, html: t.html, claveIdempotencia: a.id ? `delta-aviso-${a.id}` : undefined });
+  }
+  return enviarPlantilla({ to: a.destino, template: a.template, parametros: a.params });
 }
