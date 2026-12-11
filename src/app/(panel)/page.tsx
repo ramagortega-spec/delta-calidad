@@ -287,7 +287,7 @@ export default function DashboardPage() {
             <h2 className="text-base font-semibold text-slate-900">
               Semáforo diario por equipo / sector
             </h2>
-            <span className="text-xs text-slate-500">
+            <span className="hidden text-xs text-slate-500 sm:inline">
               &ldquo;Cargar registro&rdquo; abre el mismo formulario que el QR del sector
             </span>
           </div>

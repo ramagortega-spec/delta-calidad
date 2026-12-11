@@ -89,7 +89,13 @@ export default function PendientesPage() {
                 ? "Revisando tus plantas…"
                 : totalFaltan === 0
                 ? "Todos los controles del período están cargados."
-                : `${totalFaltan} control${totalFaltan === 1 ? "" : "es"} pendiente${totalFaltan === 1 ? "" : "s"} en ${datos.filter((d) => d.filas.some((f) => f.estado.faltan > 0)).length} planta(s).`}
+                : (() => {
+                    const puntos = datos.reduce((n, d) => n + d.filas.filter((f) => f.estado.faltan > 0).length, 0);
+                    const plantas = datos.filter((d) => d.filas.some((f) => f.estado.faltan > 0)).length;
+                    return `Faltan ${totalFaltan} registro${totalFaltan === 1 ? "" : "s"} en ${puntos} punto${puntos === 1 ? "" : "s"} de control${
+                      plantas > 1 ? ` (${plantas} plantas)` : ""
+                    }.`;
+                  })()}
             </p>
           </div>
           <button

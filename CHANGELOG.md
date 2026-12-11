@@ -71,5 +71,6 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Fechas y "hoy" siempre en hora argentina, aunque la compu tenga otra zona horaria (antes una recepción de las 18:24 figuraba a las 21:24 y fuera de "hoy" en un navegador en UTC).
   - Cumplimiento: un punto creado a mitad de período no suma esperados de antes de su alta (si hay registros anteriores, cuenta desde el primero).
   - Tablero: puntos ordenados temperatura, POES, recepción, desvíos (también en Ajustes y QR); "Controles hoy" suma recepciones; se quitó "MVP" del encabezado y el texto de "simular".
+  - "Qué falta" cuenta registros y puntos por separado (antes decía "4 controles" con 3 puntos). La carpeta suma recepciones (y rechazadas) al resumen.
   - Límites de COA fuera de especificación se escriben "máx. 100 UFC/g" en vez de "— a 100". Un COA no obligatorio que no se entregó ya no cuenta como observación en el informe.
   - Probado con Playwright contra un Supabase simulado: Ajustes (alta de POES y de operario), tablero, carpeta, informe y recepción con COA desde el teléfono (se guarda el archivo con su SHA-256 y se abre el desvío).
