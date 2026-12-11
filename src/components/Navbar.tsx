@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
+import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 
 /** Franja con el estado del plan de la planta elegida (prueba, pago pendiente, pausado). */
@@ -44,12 +45,20 @@ export function Navbar() {
     { href: "/configuracion", label: "Ajustes", icon: Settings },
   ];
 
+  // Título de la pestaña del navegador según la sección ("Qué falta · Delta").
+  useEffect(() => {
+    const extra: Record<string, string> = { "/cuenta": "Mi cuenta", "/plan": "Plan" };
+    const seccion = links.find((l) => l.href === pathname)?.label ?? extra[pathname];
+    document.title = seccion ? `${seccion} · Delta` : "Delta";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
   return (
     <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-slate-900">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+          <Link href="/" aria-label="Delta, ir al tablero" className="flex items-center gap-2 font-semibold text-slate-900">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white" aria-hidden="true">
               <ShieldCheck className="h-5 w-5" />
             </span>
             <span className="text-lg tracking-tight">Delta</span>
@@ -76,7 +85,7 @@ export function Navbar() {
           )}
         </div>
 
-        <nav className="flex items-center gap-1 sm:gap-2">
+        <nav aria-label="Secciones del panel" className="-mx-1 flex max-w-full items-center gap-1 overflow-x-auto px-1 sm:gap-2">
           {links.map(({ href, label, icon: Icon }) => {
             const active = pathname === href;
             return (
@@ -84,23 +93,37 @@ export function Navbar() {
                 key={href}
                 href={href}
                 title={label}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                   active
                     ? "bg-emerald-50 text-emerald-700"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden md:inline">{label}</span>
               </Link>
             );
           })}
+          <Link
+            href="/cuenta"
+            title={userEmail ? `Mi cuenta (${userEmail})` : "Mi cuenta"}
+            aria-label="Mi cuenta"
+            aria-current={pathname === "/cuenta" ? "page" : undefined}
+            className={`flex shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium ${
+              pathname === "/cuenta" ? "bg-emerald-50 text-emerald-700" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <UserRound className="h-4 w-4" aria-hidden="true" />
+          </Link>
           <button
             onClick={signOut}
             title={userEmail ? `Salir (${userEmail})` : "Salir"}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="Salir"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" aria-hidden="true" />
             <span className="hidden lg:inline">Salir</span>
           </button>
         </nav>

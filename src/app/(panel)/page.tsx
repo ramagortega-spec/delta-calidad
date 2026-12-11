@@ -29,6 +29,7 @@ import { CapaCard } from "@/components/CapaCard";
 import { fallasRecepcion } from "@/lib/recepciones";
 import { BPM, esBpm, limitesBpmTexto } from "@/lib/bpm";
 import { TablaBpm } from "@/components/TablaBpm";
+import { PrimerosPasos } from "@/components/PrimerosPasos";
 import type {
   BpmLog,
   Capa,
@@ -144,7 +145,8 @@ export default function DashboardPage() {
         setQrTokenError("No se pudieron pedir los tokens QR");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error cargando datos");
+      console.error("tablero:", err);
+      setError("No se pudieron cargar los datos del tablero. Revisá la conexión y tocá Actualizar.");
     } finally {
       setLoading(false);
     }
@@ -210,7 +212,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
             >
               <FileText className="h-4 w-4" />
-              Exportar Auditoría PDF
+              Carpeta de inspección
             </Link>
           </div>
         </div>
@@ -219,6 +221,14 @@ export default function DashboardPage() {
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {plantError ?? error}
           </div>
+        )}
+
+        {plant && canWrite && !loading && !error && (
+          <PrimerosPasos
+            plantId={plant.id}
+            hayPuntos={checkpoints.length > 0}
+            hayRegistros={tempLogs.length + poesLogs.length + recepciones.length + bpmLogs.length > 0}
+          />
         )}
 
         {/* KPIs rápidos */}
@@ -274,6 +284,24 @@ export default function DashboardPage() {
               &ldquo;Cargar registro&rdquo; abre el mismo formulario que el QR del sector
             </span>
           </div>
+
+          {plant && !loading && checkpoints.length === 0 && (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+              <QrCode className="mx-auto h-8 w-8 text-slate-300" aria-hidden="true" />
+              <p className="mt-3 font-semibold text-slate-900">Todavía no hay puntos de control</p>
+              <p className="mt-1 text-sm text-slate-600">
+                Cada equipo o sector que se controla (una cámara, la sala de elaboración, la recepción) es un punto con su cartel QR.
+              </p>
+              {canWrite && (
+                <Link
+                  href="/configuracion"
+                  className="mt-4 inline-flex rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  Crear el primer punto
+                </Link>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-3 md:grid-cols-2">
             {checkpoints.map((cp) => {
@@ -411,10 +439,10 @@ export default function DashboardPage() {
                       </Link>
                     ) : plant ? (
                       <span
-                        className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500"
-                        title={qrTokenError ?? "Sin token firmado para este punto"}
+                        className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500"
+                        title={qrTokenError ? "No se pudo preparar el acceso a este punto. Tocá Actualizar." : "Este punto todavía no tiene QR."}
                       >
-                        Sin token
+                        QR no disponible
                       </span>
                     ) : null}
                   </div>

@@ -1,8 +1,10 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogIn, ShieldCheck } from "lucide-react";
+import { LogIn } from "lucide-react";
+import { Marca } from "@/components/Marca";
 import { supabase } from "@/lib/supabase";
 
 function LoginForm() {
@@ -51,9 +53,14 @@ function LoginForm() {
         />
       </div>
       <div>
-        <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-700">
-          Contraseña
-        </label>
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+            Contraseña
+          </label>
+          <Link href="/restablecer" className="text-xs font-medium text-emerald-700 hover:underline">
+            ¿La olvidaste?
+          </Link>
+        </div>
         <input
           id="password"
           type="password"
@@ -65,7 +72,7 @@ function LoginForm() {
         />
       </div>
       {error && (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
       )}
       <button
         type="submit"
@@ -83,19 +90,20 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-            <ShieldCheck className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-lg font-semibold text-slate-900">Delta</p>
-            <p className="text-xs text-slate-500">Panel del Director Técnico</p>
-          </div>
+        <div className="mb-6">
+          <Marca bajada="Panel del Director Técnico y del dueño" />
         </div>
+        <h1 className="mb-4 text-base font-semibold text-slate-900">Ingresá a tu planta</h1>
         <Suspense fallback={null}>
           <LoginForm />
         </Suspense>
-        <p className="mt-6 text-xs text-slate-500">
+        <p className="mt-5 text-sm text-slate-600">
+          ¿Todavía no usás Delta?{" "}
+          <Link href="/registro" className="font-medium text-emerald-700 hover:underline">
+            Probala gratis
+          </Link>
+        </p>
+        <p className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
           ¿Sos operario? No necesitás usuario: escaneá el QR del equipo y cargá con tu PIN.
         </p>
       </div>

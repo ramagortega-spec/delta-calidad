@@ -1,10 +1,43 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+// Dirección pública del sitio para los enlaces de vista previa (WhatsApp, LinkedIn, correo).
+// En Vercel se toma sola del dominio de producción; NEXT_PUBLIC_SITE_URL la fija a mano.
+function sitio(): URL {
+  const propio = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  try {
+    if (propio) return new URL(propio);
+    if (vercel) return new URL(`https://${vercel}`);
+  } catch {
+    // Valor inválido: se usa el de desarrollo.
+  }
+  return new URL("http://localhost:3000");
+}
+
+const descripcion =
+  "Registros de BPM, POES, temperaturas, recepciones y desvíos con carga por QR desde el celular, y una carpeta lista para el inspector, verificable por QR.";
+
 export const metadata: Metadata = {
-  title: "Delta — Calidad Alimentaria sin Papel",
-  description:
-    "Registros digitales de BPM, POES, temperaturas y CAPAs con carga móvil por QR y paquete de auditoría PDF.",
+  metadataBase: sitio(),
+  title: { default: "Delta · Calidad alimentaria sin papel", template: "%s · Delta" },
+  description: descripcion,
+  applicationName: "Delta",
+  openGraph: {
+    type: "website",
+    locale: "es_AR",
+    siteName: "Delta",
+    title: "Delta · Calidad alimentaria sin papel",
+    description: descripcion,
+  },
+  appleWebApp: { capable: true, title: "Delta", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#059669",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -13,7 +46,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
+    <html lang="es-AR">
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
