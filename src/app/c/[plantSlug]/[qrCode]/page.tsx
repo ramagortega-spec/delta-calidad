@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   Thermometer,
+  Truck,
 } from "lucide-react";
 import type { CapaSeverity, Checkpoint } from "@/lib/types";
 
@@ -44,6 +45,18 @@ export default function OperatorQrPage() {
   const [capaSeverity, setCapaSeverity] = useState<CapaSeverity>("media");
   const [capaResponsible, setCapaResponsible] = useState("Encargado de Calidad");
   const [fotoHabilitada, setFotoHabilitada] = useState(false);
+
+  // Recepción de materias primas
+  const [supplier, setSupplier] = useState("");
+  const [product, setProduct] = useState("");
+  const [lot, setLot] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [transportOk, setTransportOk] = useState<boolean | null>(null);
+  const [packagingOk, setPackagingOk] = useState<boolean | null>(null);
+  const [labelOk, setLabelOk] = useState<boolean | null>(null);
+  const [accepted, setAccepted] = useState<boolean | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
 
   useEffect(() => {
     const loadCheckpoint = async () => {
@@ -91,7 +104,7 @@ export default function OperatorQrPage() {
 
   const parsedTemp = tempValue !== "" ? Number(tempValue.replace(",", ".")) : null;
   const isTempOutOfRange =
-    checkpoint?.control_type === "temperature" &&
+    (checkpoint?.control_type === "temperature" || checkpoint?.control_type === "reception") &&
     parsedTemp !== null &&
     !Number.isNaN(parsedTemp) &&
     ((checkpoint.min_temp !== null && parsedTemp < checkpoint.min_temp) ||
@@ -104,7 +117,16 @@ export default function OperatorQrPage() {
       setError("Ingresá tu PIN de 4 a 6 dígitos.");
       return;
     }
-    if (isTempOutOfRange && !correctiveAction.trim()) {
+    if (checkpoint.control_type === "reception") {
+      if ([transportOk, packagingOk, labelOk, accepted].some((v) => v === null)) {
+        setError("Respondé todas las verificaciones y si la mercadería se acepta o se rechaza.");
+        return;
+      }
+      if (accepted === false && !rejectionReason.trim()) {
+        setError("Indicá el motivo del rechazo.");
+        return;
+      }
+    } else if (isTempOutOfRange && !correctiveAction.trim()) {
       setError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
       return;
     }
@@ -133,6 +155,16 @@ export default function OperatorQrPage() {
           notes,
           correctiveAction,
           autoCreateCapa,
+          supplier,
+          product,
+          lot,
+          expiryDate,
+          quantity,
+          transportOk,
+          packagingOk,
+          labelOk,
+          accepted,
+          rejectionReason,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -189,6 +221,16 @@ export default function OperatorQrPage() {
                 setCorrectiveAction("");
                 setCapaTitle("");
                 setCapaDesc("");
+                setSupplier("");
+                setProduct("");
+                setLot("");
+                setExpiryDate("");
+                setQuantity("");
+                setTransportOk(null);
+                setPackagingOk(null);
+                setLabelOk(null);
+                setAccepted(null);
+                setRejectionReason("");
               }}
               className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
@@ -249,11 +291,20 @@ export default function OperatorQrPage() {
                   Reporte rápido de desvío
                 </>
               )}
+              {checkpoint.control_type === "reception" && (
+                <>
+                  <Truck className="h-3.5 w-3.5 text-emerald-600" />
+                  Recepción de materias primas
+                  {checkpoint.min_temp !== null || checkpoint.max_temp !== null
+                    ? ` · ${checkpoint.min_temp ?? "—"} a ${checkpoint.max_temp ?? "—"} °C`
+                    : ""}
+                </>
+              )}
             </div>
           </div>
         )}
 
-        {checkpoint && qrToken && fotoHabilitada && (
+        {checkpoint && qrToken && fotoHabilitada && checkpoint.control_type !== "reception" && (
           <Link
             href={`/c/${params.plantSlug}/${params.qrCode}/foto?t=${encodeURIComponent(qrToken)}`}
             className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 hover:bg-emerald-100"
@@ -460,6 +511,90 @@ export default function OperatorQrPage() {
               </>
             )}
 
+            {checkpoint.control_type === "reception" && (
+              <>
+                <div className="grid grid-cols-1 gap-3">
+                  <Campo label="Proveedor *" value={supplier} onChange={setSupplier} placeholder="Ej. Molino San José" required />
+                  <Campo label="Producto *" value={product} onChange={setProduct} placeholder="Ej. Harina 000 x 25 kg" required />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Campo label="Lote" value={lot} onChange={setLot} placeholder="Ej. L2411" />
+                    <Campo label="Cantidad" value={quantity} onChange={setQuantity} placeholder="Ej. 40 bolsas" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-800">Vencimiento</label>
+                      <input
+                        type="date"
+                        value={expiryDate}
+                        onChange={(e) => setExpiryDate(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-800">
+                        Temp. (°C){checkpoint.min_temp !== null || checkpoint.max_temp !== null ? " *" : ""}
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        inputMode="decimal"
+                        required={checkpoint.min_temp !== null || checkpoint.max_temp !== null}
+                        placeholder="Ej. 4"
+                        value={tempValue}
+                        onChange={(e) => setTempValue(e.target.value)}
+                        className={`mt-1 w-full rounded-xl border px-3 py-2.5 text-sm ${
+                          isTempOutOfRange ? "border-red-400 bg-red-50" : "border-slate-300"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <SiNo label="Transporte limpio y a temperatura" value={transportOk} onChange={setTransportOk} />
+                  <SiNo label="Envases íntegros, sin roturas ni humedad" value={packagingOk} onChange={setPackagingOk} />
+                  <SiNo label="Rótulo completo (RNE/RNPA, lote, vencimiento)" value={labelOk} onChange={setLabelOk} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">Decisión *</p>
+                  <div className="mt-1 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAccepted(true)}
+                      className={`rounded-xl border px-3 py-3 text-sm font-semibold ${
+                        accepted === true ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      Se acepta
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAccepted(false)}
+                      className={`rounded-xl border px-3 py-3 text-sm font-semibold ${
+                        accepted === false ? "border-red-600 bg-red-600 text-white" : "border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      Se rechaza
+                    </button>
+                  </div>
+                  {accepted === false && (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Motivo del rechazo"
+                      value={rejectionReason}
+                      onChange={(e) => setRejectionReason(e.target.value)}
+                      className="mt-2 w-full rounded-xl border border-red-300 px-3 py-2.5 text-sm"
+                    />
+                  )}
+                  {(isTempOutOfRange || [transportOk, packagingOk, labelOk].includes(false)) && accepted !== false && (
+                    <p className="mt-2 text-xs text-amber-800">
+                      Hay verificaciones no conformes: se abrirá un desvío para que el DT lo revise.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+
             <div>
               <label className="block text-sm font-semibold text-slate-800">
                 Tu PIN de operario *
@@ -506,6 +641,70 @@ export default function OperatorQrPage() {
           </form>
         )}
       </main>
+    </div>
+  );
+}
+
+function Campo({
+  label,
+  value,
+  onChange,
+  placeholder,
+  required,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  required?: boolean;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-slate-800">{label}</label>
+      <input
+        type="text"
+        required={required}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+      />
+    </div>
+  );
+}
+
+function SiNo({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean | null;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
+      <span className="text-sm text-slate-800">{label}</span>
+      <div className="flex shrink-0 gap-1">
+        <button
+          type="button"
+          onClick={() => onChange(true)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+            value === true ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
+          }`}
+        >
+          Sí
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(false)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+            value === false ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700"
+          }`}
+        >
+          No
+        </button>
+      </div>
     </div>
   );
 }

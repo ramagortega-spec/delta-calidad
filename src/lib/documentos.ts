@@ -1,0 +1,297 @@
+// Documentos verificables (informe mensual del DT y carpeta de inspección). Solo servidor.
+// Al emitir, se juntan los registros del período que existían en ese momento, se calcula un
+// hash SHA-256 de su contenido y se guarda en issued_documents. Para verificar, se vuelve a
+// juntar lo mismo con el mismo corte y se compara el hash. Como los registros son append-only
+// y con hora del servidor, el hash solo cambia si alguien alteró la base por fuera de Delta.
+import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { cumplimiento, diaAR, frecuencia } from "@/lib/agenda";
+import type {
+  Capa,
+  Checkpoint,
+  DtActivity,
+  PoesLog,
+  ReceptionLog,
+  TemperatureLog,
+} from "@/lib/types";
+
+const PAGE = 1000;
+
+/** Trae todas las filas de una consulta, de a páginas (PostgREST corta en 1000). */
+async function todas<T>(armar: (desde: number, hasta: number) => PromiseLike<{ data: unknown; error: unknown }>) {
+  const out: T[] = [];
+  for (let i = 0; ; i += PAGE) {
+    const { data, error } = await armar(i, i + PAGE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
+const momento = (r: { recorded_at: string; paper_recorded_at?: string | null }) =>
+  r.paper_recorded_at ?? r.recorded_at;
+
+export interface Registros {
+  checkpoints: Checkpoint[];
+  temps: TemperatureLog[];
+  tempAmends: TemperatureLog[];
+  poes: PoesLog[];
+  poesAmends: PoesLog[];
+  receptions: ReceptionLog[];
+  capas: Capa[];
+  activities: DtActivity[];
+}
+
+/**
+ * Registros de una planta con momento de control en [desde, hasta] que existían al `corte`.
+ * desde/hasta/corte son instantes ISO.
+ */
+export async function recolectar(
+  db: SupabaseClient,
+  plantId: string,
+  desde: string,
+  hasta: string,
+  corte: string
+): Promise<Registros> {
+  const d0 = Date.parse(desde);
+  const d1 = Date.parse(hasta);
+  const enRango = (iso: string) => Date.parse(iso) >= d0 && Date.parse(iso) <= d1;
+  const fin = d1 < Date.parse(corte) ? hasta : corte;
+
+  const [checkpoints, tempRows, poesRows, receptions, capas, activities] = await Promise.all([
+    todas<Checkpoint>((a, b) => db.from("checkpoints").select("*").eq("plant_id", plantId).order("id").range(a, b)),
+    // Las cargas por foto se hacen después del control y las enmiendas después del original:
+    // alcanza con todo lo cargado entre `desde` y el corte, y después se filtra por momento.
+    todas<TemperatureLog>((a, b) =>
+      db
+        .from("temperature_logs")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("recorded_at", desde)
+        .lte("recorded_at", corte)
+        .order("id")
+        .range(a, b)
+    ),
+    todas<PoesLog>((a, b) =>
+      db
+        .from("poes_logs")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("recorded_at", desde)
+        .lte("recorded_at", corte)
+        .order("id")
+        .range(a, b)
+    ),
+    todas<ReceptionLog>((a, b) =>
+      db
+        .from("reception_logs")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("recorded_at", desde)
+        .lte("recorded_at", fin)
+        .order("id")
+        .range(a, b)
+    ),
+    todas<Capa>((a, b) =>
+      db
+        .from("capas")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("created_at", desde)
+        .lte("created_at", fin)
+        .order("id")
+        .range(a, b)
+    ),
+    todas<DtActivity>((a, b) =>
+      db
+        .from("dt_activities")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("activity_date", diaAR(desde))
+        .lte("activity_date", diaAR(hasta))
+        .lte("created_at", corte)
+        .order("id")
+        .range(a, b)
+    ),
+  ]);
+
+  const temps = tempRows.filter((t) => !t.amends_id && enRango(momento(t)));
+  const poes = poesRows.filter((p) => !p.amends_id && enRango(momento(p)));
+  const tempIds = new Set(temps.map((t) => t.id));
+  const poesIds = new Set(poes.map((p) => p.id));
+  return {
+    checkpoints,
+    temps,
+    tempAmends: tempRows.filter((t) => t.amends_id && tempIds.has(t.amends_id)),
+    poes,
+    poesAmends: poesRows.filter((p) => p.amends_id && poesIds.has(p.amends_id)),
+    receptions,
+    capas,
+    activities,
+  };
+}
+
+/** Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra). */
+export function hashRegistros(r: Registros): { hash: string; cantidad: number } {
+  const porId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const temp = (t: TemperatureLog) => [
+    t.id, t.checkpoint_id, t.recorded_temp, t.min_allowed, t.max_allowed, t.is_out_of_range,
+    t.operator_id ?? null, t.operator_name, t.notes, t.corrective_action, t.recorded_at,
+    t.paper_recorded_at ?? null, t.amends_id ?? null, t.amendment_reason ?? null,
+  ];
+  const poes = (p: PoesLog) => [
+    p.id, p.checkpoint_id, p.shift, p.items_checked, p.all_passed, p.sanitizer_used,
+    p.operator_id ?? null, p.operator_name, p.notes, p.recorded_at,
+    p.paper_recorded_at ?? null, p.amends_id ?? null, p.amendment_reason ?? null,
+  ];
+  const rec = (x: ReceptionLog) => [
+    x.id, x.checkpoint_id, x.supplier, x.product, x.lot, x.expiry_date, x.quantity,
+    x.recorded_temp, x.temp_out_of_range, x.transport_ok, x.packaging_ok, x.label_ok,
+    x.accepted, x.rejection_reason, x.operator_id, x.operator_name, x.notes, x.recorded_at,
+  ];
+  const capa = (c: Capa) => [
+    c.id, c.checkpoint_id, c.source, c.severity, c.title, c.description, c.reported_by, c.created_at,
+  ];
+  const act = (a: DtActivity) => [a.id, a.activity_date, a.kind, a.description, a.author_name, a.created_at];
+  const canon = JSON.stringify({
+    v: 1,
+    temps: porId(r.temps).map(temp),
+    tempAmends: porId(r.tempAmends).map(temp),
+    poes: porId(r.poes).map(poes),
+    poesAmends: porId(r.poesAmends).map(poes),
+    receptions: porId(r.receptions).map(rec),
+    capas: porId(r.capas).map(capa),
+    activities: porId(r.activities).map(act),
+  });
+  const cantidad =
+    r.temps.length + r.tempAmends.length + r.poes.length + r.poesAmends.length +
+    r.receptions.length + r.capas.length + r.activities.length;
+  return { hash: createHash("sha256").update(canon).digest("hex"), cantidad };
+}
+
+export interface FilaCumplimiento {
+  checkpointId: string;
+  nombre: string;
+  tipo: Checkpoint["control_type"];
+  frecuencia: string;
+  meta: number;
+  esperados: number;
+  hechos: number;
+  porcentaje: number | null;
+  desvios: number;
+}
+
+export interface Resumen {
+  desde: string;
+  hasta: string;
+  cumplimientoGlobal: number | null;
+  puntos: FilaCumplimiento[];
+  temperaturas: { total: number; fueraDeRango: number };
+  poes: { total: number; conObservaciones: number };
+  recepciones: { total: number; rechazadas: number; conObservaciones: number };
+  capas: { abiertasEnPeriodo: number; cerradasEnPeriodo: number; abiertasHoy: number; vencidas: number };
+  enmiendas: number;
+  actividadesDt: number;
+}
+
+/**
+ * Indicadores del período. `desdeDia`/`hastaDia` son fechas YYYY-MM-DD. El período en curso
+ * (hoy, esta semana o este mes) no penaliza: solo cuenta lo ya cargado.
+ */
+export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasActuales: Capa[]): Resumen {
+  const hoy = diaAR(new Date());
+  const tempVigente = new Map<string, TemperatureLog>();
+  for (const a of [...r.tempAmends].sort((x, y) => (x.recorded_at < y.recorded_at ? -1 : 1))) {
+    tempVigente.set(a.amends_id!, a);
+  }
+  const poesVigente = new Map<string, PoesLog>();
+  for (const a of [...r.poesAmends].sort((x, y) => (x.recorded_at < y.recorded_at ? -1 : 1))) {
+    poesVigente.set(a.amends_id!, a);
+  }
+  const tVig = (t: TemperatureLog) => tempVigente.get(t.id) ?? t;
+  const pVig = (p: PoesLog) => poesVigente.get(p.id) ?? p;
+  const recConObs = (x: ReceptionLog) =>
+    !x.accepted || !x.transport_ok || !x.packaging_ok || !x.label_ok || x.temp_out_of_range;
+
+  const puntos: FilaCumplimiento[] = r.checkpoints
+    .filter((cp) => cp.active && cp.control_type !== "capa")
+    .map((cp) => {
+      let momentos: string[] = [];
+      let desvios = 0;
+      if (cp.control_type === "temperature") {
+        const xs = r.temps.filter((t) => t.checkpoint_id === cp.id);
+        momentos = xs.map(momento);
+        desvios = xs.filter((t) => tVig(t).is_out_of_range).length;
+      } else if (cp.control_type === "poes") {
+        const xs = r.poes.filter((p) => p.checkpoint_id === cp.id);
+        momentos = xs.map(momento);
+        desvios = xs.filter((p) => !pVig(p).all_passed).length;
+      } else if (cp.control_type === "reception") {
+        const xs = r.receptions.filter((x) => x.checkpoint_id === cp.id);
+        momentos = xs.map((x) => x.recorded_at);
+        desvios = xs.filter(recConObs).length;
+      }
+      // La recepción depende de que llegue mercadería: no tiene meta de cumplimiento.
+      const c =
+        cp.control_type === "reception"
+          ? { esperados: 0, hechos: momentos.length, porcentaje: null }
+          : cumplimiento(cp, momentos, desdeDia, hastaDia);
+      return {
+        checkpointId: cp.id,
+        nombre: cp.name,
+        tipo: cp.control_type,
+        frecuencia: frecuencia(cp),
+        meta: cp.daily_target,
+        ...c,
+        desvios,
+      };
+    });
+
+  const esperados = puntos.reduce((s, p) => s + p.esperados, 0);
+  const hechos = puntos.reduce((s, p) => s + (p.esperados > 0 ? p.hechos : 0), 0);
+  const hastaFin = `${hastaDia}T23:59:59.999-03:00`;
+  return {
+    desde: desdeDia,
+    hasta: hastaDia,
+    cumplimientoGlobal: esperados > 0 ? Math.round((hechos / esperados) * 100) : null,
+    puntos,
+    temperaturas: { total: r.temps.length, fueraDeRango: r.temps.filter((t) => tVig(t).is_out_of_range).length },
+    poes: { total: r.poes.length, conObservaciones: r.poes.filter((p) => !pVig(p).all_passed).length },
+    recepciones: {
+      total: r.receptions.length,
+      rechazadas: r.receptions.filter((x) => !x.accepted).length,
+      conObservaciones: r.receptions.filter((x) => x.accepted && recConObs(x)).length,
+    },
+    capas: {
+      abiertasEnPeriodo: r.capas.length,
+      cerradasEnPeriodo: capasActuales.filter(
+        (c) => c.closed_at && Date.parse(c.closed_at) >= Date.parse(`${desdeDia}T00:00:00-03:00`) && Date.parse(c.closed_at) <= Date.parse(hastaFin)
+      ).length,
+      abiertasHoy: capasActuales.filter((c) => c.status !== "cerrada").length,
+      vencidas: capasActuales.filter((c) => c.status !== "cerrada" && c.due_date && c.due_date < hoy).length,
+    },
+    enmiendas: r.tempAmends.length + r.poesAmends.length,
+    actividadesDt: r.activities.length,
+  };
+}
+
+/** Todas las CAPAs de la planta (para estado actual: abiertas, cerradas en el período, vencidas). */
+export async function capasDePlanta(db: SupabaseClient, plantId: string): Promise<Capa[]> {
+  return todas<Capa>((a, b) => db.from("capas").select("*").eq("plant_id", plantId).order("id").range(a, b));
+}
+
+/** Rango de un mes YYYY-MM en hora argentina. */
+export function rangoMes(mes: string): { desdeDia: string; hastaDia: string; desde: string; hasta: string } {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error("Mes inválido");
+  const [y, m] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const desdeDia = `${mes}-01`;
+  const hastaDia = `${mes}-${String(ultimo).padStart(2, "0")}`;
+  return {
+    desdeDia,
+    hastaDia,
+    desde: new Date(Date.parse(`${desdeDia}T00:00:00-03:00`)).toISOString(),
+    hasta: new Date(Date.parse(`${hastaDia}T23:59:59.999-03:00`)).toISOString(),
+  };
+}

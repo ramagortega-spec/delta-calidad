@@ -37,6 +37,9 @@ export async function POST(req: Request) {
       token: form.get("token"),
       pin: form.get("pin"),
     });
+    if (ctx.cp.control_type === "reception") {
+      throw new CargaError("La recepción de materias primas se carga desde el formulario, no por foto.");
+    }
 
     const file = form.get("image");
     if (!(file instanceof Blob) || file.size === 0) throw new CargaError("Sacá o elegí una foto de la planilla.");

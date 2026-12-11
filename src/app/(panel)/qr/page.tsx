@@ -156,6 +156,8 @@ export default function QrPostersPage() {
                     ? `Control de Temperatura (${item.min_temp} °C a ${item.max_temp} °C)`
                     : item.control_type === "poes"
                     ? "Checklist POES — Limpieza y Desinfección"
+                    : item.control_type === "reception"
+                    ? "Recepción de Materias Primas"
                     : "Reporte de Desvío / Acción Correctiva (CAPA)"}
                 </p>
 

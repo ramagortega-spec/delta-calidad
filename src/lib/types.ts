@@ -1,4 +1,5 @@
-export type ControlType = "temperature" | "poes" | "capa";
+export type ControlType = "temperature" | "poes" | "capa" | "reception";
+export type Frequency = "diaria" | "semanal" | "mensual";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
 export type RecordOrigin = "qr" | "foto";
 export type CapaStatus = "abierta" | "en_curso" | "cerrada";
@@ -31,7 +32,9 @@ export interface Checkpoint {
   min_temp: number | null;
   max_temp: number | null;
   checklist_items: string[];
+  /** Registros esperados por período (el período lo define frequency). */
   daily_target: number;
+  frequency?: Frequency;
   active: boolean;
 }
 
@@ -77,7 +80,7 @@ export interface Capa {
   id: string;
   plant_id: string;
   checkpoint_id: string | null;
-  source: "manual" | "temperature_alert" | "poes_alert";
+  source: "manual" | "temperature_alert" | "poes_alert" | "reception_alert";
   severity: CapaSeverity;
   title: string;
   description: string;
@@ -90,4 +93,64 @@ export interface Capa {
   closed_at: string | null;
   created_at: string;
   origin?: RecordOrigin;
+}
+
+export interface ReceptionLog {
+  id: string;
+  plant_id: string;
+  checkpoint_id: string;
+  operator_id: string | null;
+  operator_name: string;
+  supplier: string;
+  product: string;
+  lot: string | null;
+  expiry_date: string | null;
+  quantity: string | null;
+  recorded_temp: number | null;
+  min_allowed: number | null;
+  max_allowed: number | null;
+  temp_out_of_range: boolean;
+  transport_ok: boolean;
+  packaging_ok: boolean;
+  label_ok: boolean;
+  accepted: boolean;
+  rejection_reason: string | null;
+  notes: string | null;
+  recorded_at: string;
+}
+
+export type DtActivityKind =
+  | "visita"
+  | "capacitacion"
+  | "auditoria_interna"
+  | "revision_registros"
+  | "reunion"
+  | "tramite"
+  | "otro";
+
+export interface DtActivity {
+  id: string;
+  plant_id: string;
+  user_id: string | null;
+  author_name: string;
+  activity_date: string;
+  kind: DtActivityKind;
+  description: string;
+  created_at: string;
+}
+
+export type DocumentKind = "informe_dt" | "carpeta";
+
+export interface IssuedDocument {
+  id: string;
+  plant_id: string;
+  kind: DocumentKind;
+  period_from: string;
+  period_to: string;
+  issued_by: string | null;
+  issued_by_name: string;
+  issued_at: string;
+  content_hash: string;
+  record_count: number;
+  summary: Record<string, unknown>;
 }

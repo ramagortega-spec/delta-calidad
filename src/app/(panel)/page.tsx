@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Sparkles,
   Thermometer,
+  Truck,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
@@ -20,11 +21,14 @@ import { usePlant } from "@/components/PlantProvider";
 import { AmendmentForm } from "@/components/AmendmentForm";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 import { formatDateTimeAR, isToday, momentoControl } from "@/lib/format";
+import { PERIOD_LABEL, estadoPunto } from "@/lib/agenda";
+import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import type {
   Capa,
   CapaStatus,
   Checkpoint,
   PoesLog,
+  ReceptionLog,
   TemperatureLog,
 } from "@/lib/types";
 
@@ -34,9 +38,11 @@ export default function DashboardPage() {
   const [tempLogs, setTempLogs] = useState<TemperatureLog[]>([]);
   const [poesLogs, setPoesLogs] = useState<PoesLog[]>([]);
   const [capas, setCapas] = useState<Capa[]>([]);
+  const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
+  const [momentos, setMomentos] = useState<Map<string, string[]>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"temps" | "poes" | "capas">("temps");
+  const [activeTab, setActiveTab] = useState<"temps" | "poes" | "recepciones" | "capas">("temps");
   const [updatingCapaId, setUpdatingCapaId] = useState<string | null>(null);
   const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
@@ -54,7 +60,7 @@ export default function DashboardPage() {
     try {
       const currentPlant = plant;
       // Solo registros originales; las enmiendas se traen aparte y se muestran junto al original.
-      const [cpRes, tempRes, poesRes, capaRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, momentosRes] = await Promise.all([
         supabase
           .from("checkpoints")
           .select("*")
@@ -81,12 +87,22 @@ export default function DashboardPage() {
           .eq("plant_id", currentPlant.id)
           .order("created_at", { ascending: false })
           .limit(30),
+        supabase
+          .from("reception_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .order("recorded_at", { ascending: false })
+          .limit(30),
+        momentosPorPunto(supabase, [currentPlant.id], desdePeriodos()),
       ]);
 
       if (cpRes.error) throw cpRes.error;
       if (tempRes.error) throw tempRes.error;
       if (poesRes.error) throw poesRes.error;
       if (capaRes.error) throw capaRes.error;
+      // Si la migración de fase A todavía no se aplicó, la tabla no existe: se muestra vacía.
+      setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
+      setMomentos(momentosRes);
 
       const temps = (tempRes.data ?? []) as TemperatureLog[];
       const poes = (poesRes.data ?? []) as PoesLog[];
@@ -275,12 +291,11 @@ export default function DashboardPage() {
 
           <div className="grid gap-3 md:grid-cols-2">
             {checkpoints.map((cp) => {
-              const todayCount =
-                cp.control_type === "temperature"
-                  ? tempsToday.filter((t) => t.checkpoint_id === cp.id).length
-                  : cp.control_type === "poes"
-                  ? poesToday.filter((p) => p.checkpoint_id === cp.id).length
-                  : openCapas.length;
+              // Pendientes del período en curso según la frecuencia del punto (día, semana o mes).
+              const estado = estadoPunto(cp, momentos.get(cp.id) ?? []);
+              const faltaLabel = `Faltan ${estado.faltan} ${PERIOD_LABEL[estado.freq]}`;
+              const lastRec = recepciones.find((r) => r.checkpoint_id === cp.id);
+              const recsHoy = recepciones.filter((r) => r.checkpoint_id === cp.id && isToday(r.recorded_at)).length;
 
               const lastTempOrig = tempLogs.find((t) => t.checkpoint_id === cp.id);
               const lastPoesOrig = poesLogs.find((p) => p.checkpoint_id === cp.id);
@@ -294,18 +309,28 @@ export default function DashboardPage() {
                 if (lastTemp?.is_out_of_range) {
                   statusColor = "bg-red-500";
                   statusLabel = `Alerta (${lastTemp.recorded_temp} °C)`;
-                } else if (todayCount < cp.daily_target) {
+                } else if (estado.faltan > 0) {
                   statusColor = "bg-amber-400";
-                  statusLabel = `Faltan ${cp.daily_target - todayCount} hoy`;
+                  statusLabel = faltaLabel;
                 }
               } else if (cp.control_type === "poes") {
                 if (lastPoes && !lastPoes.all_passed) {
                   statusColor = "bg-red-500";
                   statusLabel = "Con observaciones";
-                } else if (todayCount < cp.daily_target) {
+                } else if (estado.faltan > 0) {
                   statusColor = "bg-amber-400";
-                  statusLabel = `Faltan ${cp.daily_target - todayCount} hoy`;
+                  statusLabel = faltaLabel;
                 }
+              } else if (cp.control_type === "reception") {
+                const obs =
+                  lastRec &&
+                  (!lastRec.accepted || !lastRec.transport_ok || !lastRec.packaging_ok || !lastRec.label_ok || lastRec.temp_out_of_range);
+                statusColor = obs ? "bg-red-500" : "bg-emerald-500";
+                statusLabel = obs
+                  ? lastRec!.accepted
+                    ? "Última con observaciones"
+                    : "Última rechazada"
+                  : `${recsHoy} hoy`;
               } else {
                 statusColor = openCapas.length > 0 ? "bg-amber-400" : "bg-emerald-500";
                 statusLabel =
@@ -326,6 +351,8 @@ export default function DashboardPage() {
                             ? `Temperatura (${cp.min_temp} a ${cp.max_temp} °C)`
                             : cp.control_type === "poes"
                             ? "POES Limpieza"
+                            : cp.control_type === "reception"
+                            ? "Recepción de materias primas"
                             : "Desvíos / CAPAs"}
                         </span>
                       </div>
@@ -354,6 +381,11 @@ export default function DashboardPage() {
                       )}
                       {cp.control_type === "capa" && (
                         <>Reporte directo de desvíos desde planta</>
+                      )}
+                      {cp.control_type === "reception" && lastRec && (
+                        <>
+                          Última: <strong>{lastRec.product}</strong> · {formatDateTimeAR(lastRec.recorded_at)}
+                        </>
                       )}
                     </div>
 
@@ -385,6 +417,7 @@ export default function DashboardPage() {
             {[
               { id: "temps" as const, label: `Temperaturas (${tempLogs.length})`, icon: Thermometer },
               { id: "poes" as const, label: `POES Limpieza (${poesLogs.length})`, icon: Sparkles },
+              { id: "recepciones" as const, label: `Recepciones (${recepciones.length})`, icon: Truck },
               { id: "capas" as const, label: `Desvíos / CAPAs (${capas.length})`, icon: AlertTriangle },
             ].map(({ id, label, icon: Icon }) => (
               <button
@@ -577,6 +610,68 @@ export default function DashboardPage() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {activeTab === "recepciones" && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <th className="py-2 pr-4">Fecha / Hora</th>
+                      <th className="py-2 pr-4">Proveedor / Producto</th>
+                      <th className="py-2 pr-4">Lote · Vence</th>
+                      <th className="py-2 pr-4">Temp.</th>
+                      <th className="py-2 pr-4">Verificaciones</th>
+                      <th className="py-2 pr-4">Decisión</th>
+                      <th className="py-2">Operario</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {recepciones.map((r) => {
+                      const fallas = [!r.transport_ok && "transporte", !r.packaging_ok && "envase", !r.label_ok && "rótulo"].filter(Boolean);
+                      return (
+                        <tr key={r.id}>
+                          <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">{formatDateTimeAR(r.recorded_at)}</td>
+                          <td className="py-2.5 pr-4">
+                            <span className="font-medium text-slate-900">{r.product}</span>
+                            <span className="block text-xs text-slate-500">{r.supplier}{r.quantity ? ` · ${r.quantity}` : ""}</span>
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-4 text-xs text-slate-600">
+                            {r.lot ?? "—"} · {r.expiry_date ? r.expiry_date.split("-").reverse().join("/") : "—"}
+                          </td>
+                          <td className={`whitespace-nowrap py-2.5 pr-4 ${r.temp_out_of_range ? "font-semibold text-red-700" : ""}`}>
+                            {r.recorded_temp !== null ? `${r.recorded_temp} °C` : "—"}
+                          </td>
+                          <td className="py-2.5 pr-4 text-xs">
+                            {fallas.length === 0 ? (
+                              <span className="text-emerald-700">Todo conforme</span>
+                            ) : (
+                              <span className="font-medium text-red-700">No conforme: {fallas.join(", ")}</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            {r.accepted ? (
+                              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Aceptada</span>
+                            ) : (
+                              <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700" title={r.rejection_reason ?? ""}>
+                                Rechazada
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 text-slate-700">{r.operator_name}</td>
+                        </tr>
+                      );
+                    })}
+                    {recepciones.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-sm text-slate-400">
+                          Sin recepciones registradas. Creá un punto de control de recepción y pegá su QR en el sector de ingreso.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
 

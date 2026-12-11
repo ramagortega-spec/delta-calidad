@@ -90,6 +90,17 @@ export interface Lectura {
   notes?: unknown;
   correctiveAction?: unknown;
   autoCreateCapa?: unknown;
+  // Recepción de materias primas
+  supplier?: unknown;
+  product?: unknown;
+  lot?: unknown;
+  expiryDate?: unknown;
+  quantity?: unknown;
+  transportOk?: unknown;
+  packagingOk?: unknown;
+  labelOk?: unknown;
+  accepted?: unknown;
+  rejectionReason?: unknown;
 }
 
 export interface Resultado {
@@ -134,6 +145,25 @@ export async function validarLectura(ctx: Contexto, l: Lectura): Promise<void> {
     const out = (cp.min_temp !== null && temp < cp.min_temp) || (cp.max_temp !== null && temp > cp.max_temp);
     if (out && !clean(l.correctiveAction)) {
       throw new CargaError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
+    }
+  } else if (cp.control_type === "reception") {
+    if (!clean(l.supplier, 200) || !clean(l.product, 200)) {
+      throw new CargaError("Completá proveedor y producto.");
+    }
+    const exp = clean(l.expiryDate, 10);
+    if (exp && !/^\d{4}-\d{2}-\d{2}$/.test(exp)) throw new CargaError("Fecha de vencimiento inválida.");
+    const conRango = cp.min_temp !== null || cp.max_temp !== null;
+    const hayTemp = !(l.recordedTemp === null || l.recordedTemp === undefined || l.recordedTemp === "");
+    if (conRango && !hayTemp) throw new CargaError("Ingresá la temperatura de la mercadería al recibir.");
+    if (hayTemp) {
+      const temp = Number(l.recordedTemp);
+      if (!Number.isFinite(temp) || temp < -60 || temp > 150) throw new CargaError("Ingresá una temperatura válida.");
+    }
+    for (const k of ["transportOk", "packagingOk", "labelOk", "accepted"] as const) {
+      if (typeof l[k] !== "boolean") throw new CargaError("Respondé todas las verificaciones de la recepción.");
+    }
+    if (l.accepted === false && !clean(l.rejectionReason)) {
+      throw new CargaError("Indicá el motivo del rechazo.");
     }
   } else if (cp.control_type === "capa") {
     if (!clean(l.capaTitle, 200) || !clean(l.capaDescription, 2000)) {
@@ -235,6 +265,77 @@ export async function guardarLectura(
       capaCreated = !capaErr;
     }
     return { outOfRange: !allPassed, capaCreated };
+  }
+
+  if (cp.control_type === "reception") {
+    if (origen.origin !== "qr") throw new CargaError("La recepción solo se carga desde el QR.");
+    const hayTemp = !(l.recordedTemp === null || l.recordedTemp === undefined || l.recordedTemp === "");
+    const temp = hayTemp ? Number(l.recordedTemp) : null;
+    const tempOut =
+      temp !== null && ((cp.min_temp !== null && temp < cp.min_temp) || (cp.max_temp !== null && temp > cp.max_temp));
+    const accepted = l.accepted === true;
+    const checks = {
+      transport_ok: l.transportOk === true,
+      packaging_ok: l.packagingOk === true,
+      label_ok: l.labelOk === true,
+    };
+    const supplier = clean(l.supplier, 200);
+    const product = clean(l.product, 200);
+    const lot = clean(l.lot, 100) || null;
+    const rejection = accepted ? null : clean(l.rejectionReason);
+    const { error } = await db.from("reception_logs").insert({
+      plant_id: plant.id,
+      checkpoint_id: cp.id,
+      operator_id: operatorId,
+      operator_name: operatorName,
+      supplier,
+      product,
+      lot,
+      expiry_date: clean(l.expiryDate, 10) || null,
+      quantity: clean(l.quantity, 100) || null,
+      recorded_temp: temp,
+      min_allowed: cp.min_temp,
+      max_allowed: cp.max_temp,
+      temp_out_of_range: tempOut,
+      ...checks,
+      accepted,
+      rejection_reason: rejection,
+      notes,
+    });
+    if (error) throw new CargaError("No se pudo guardar la recepción.", 500);
+
+    const fallas = [
+      !checks.transport_ok && "transporte",
+      !checks.packaging_ok && "envase",
+      !checks.label_ok && "rótulo",
+      tempOut && `temperatura ${temp} °C (rango ${cp.min_temp} a ${cp.max_temp} °C)`,
+    ].filter(Boolean) as string[];
+    const conObs = !accepted || fallas.length > 0;
+    let capaCreated = false;
+    if (conObs && autoCapa) {
+      const { error: capaErr } = await db.from("capas").insert({
+        plant_id: plant.id,
+        checkpoint_id: cp.id,
+        source: "reception_alert",
+        severity: accepted ? "media" : "alta",
+        title: `${accepted ? "Recepción con observaciones" : "Recepción rechazada"}: ${product} (${supplier})`,
+        description: [
+          lot ? `Lote ${lot}.` : "",
+          fallas.length ? `No conforme: ${fallas.join(", ")}.` : "",
+          rejection ? `Motivo del rechazo: ${rejection}.` : "",
+          notes ?? "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        corrective_action: accepted ? "Aceptada con observaciones; avisar al proveedor" : "Mercadería rechazada y devuelta al proveedor",
+        responsible,
+        status: "abierta",
+        reported_by: operatorName,
+        reported_by_operator_id: operatorId,
+      });
+      capaCreated = !capaErr;
+    }
+    return { outOfRange: conObs, capaCreated };
   }
 
   // Reporte de desvío / CAPA

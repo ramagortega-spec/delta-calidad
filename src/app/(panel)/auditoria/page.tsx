@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Printer, ShieldCheck } from "lucide-react";
+import { FileDown, FileSignature, Printer, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
-import type { Capa, Checkpoint, PoesLog, TemperatureLog } from "@/lib/types";
+import type { Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
+import { VerificacionQR } from "@/components/VerificacionQR";
+import { descargarCsv } from "@/lib/csv";
+import { diaAR } from "@/lib/agenda";
 import { usePlant } from "@/components/PlantProvider";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 
@@ -17,6 +20,12 @@ export default function AuditReportPage() {
   const [capas, setCapas] = useState<Capa[]>([]);
   const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
+  const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
+  const [actividades, setActividades] = useState<DtActivity[]>([]);
+  const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
+  const [doc, setDoc] = useState<IssuedDocument | null>(null);
+  const [emitiendo, setEmitiendo] = useState(false);
+  const [emitError, setEmitError] = useState<string | null>(null);
   const [daysBack, setDaysBack] = useState<number>(7);
   const [loading, setLoading] = useState(true);
 
@@ -29,11 +38,15 @@ export default function AuditReportPage() {
         return;
       }
 
-      const since = new Date();
+      const hasta = new Date();
+      const since = new Date(hasta);
       since.setDate(since.getDate() - daysBack);
       const sinceIso = since.toISOString();
+      const hastaIso = hasta.toISOString();
+      setDoc(null);
+      setEmitError(null);
 
-      const [cpRes, tempRes, poesRes, capaRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes] = await Promise.all([
         supabase.from("checkpoints").select("*").eq("plant_id", currentPlant.id),
         supabase
           .from("temperature_logs")
@@ -57,7 +70,22 @@ export default function AuditReportPage() {
           .eq("plant_id", currentPlant.id)
           .gte("created_at", sinceIso)
           .order("created_at", { ascending: false }),
+        supabase
+          .from("reception_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .gte("recorded_at", sinceIso)
+          .order("recorded_at", { ascending: false }),
+        supabase
+          .from("dt_activities")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .gte("activity_date", diaAR(sinceIso))
+          .order("activity_date", { ascending: false }),
       ]);
+      setRango({ desde: sinceIso, hasta: hastaIso });
+      setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
+      setActividades(actRes.error ? [] : ((actRes.data ?? []) as DtActivity[]));
 
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
       const temps = (tempRes.data ?? []) as TemperatureLog[];
@@ -83,7 +111,90 @@ export default function AuditReportPage() {
   const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
   const amendCount = tempAmend.size + poesAmend.size;
   const openCapasCount = capas.filter((c) => c.status !== "cerrada").length;
-  const generatedAt = formatDateTimeAR(new Date().toISOString());
+  const generatedAt = formatDateTimeAR(doc?.issued_at ?? new Date().toISOString());
+  const rechazadas = recepciones.filter((r) => !r.accepted).length;
+
+  const emitir = async () => {
+    if (!plant || !rango) return;
+    setEmitiendo(true);
+    setEmitError(null);
+    const r = await fetch("/api/documentos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, kind: "carpeta", desde: rango.desde, hasta: rango.hasta }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setEmitiendo(false);
+    if (!r.ok) {
+      setEmitError(j.error ?? "No se pudo emitir la carpeta");
+      return;
+    }
+    setDoc(j as IssuedDocument);
+  };
+
+  const exportarCsv = () => {
+    if (!plant) return;
+    const filas: (string | number | null)[][] = [
+      ["Tipo", "Fecha y hora", "Punto de control", "Valor", "Resultado", "Detalle", "Operario", "Enmienda"],
+    ];
+    for (const orig of tempLogs) {
+      const a = tempAmend.get(orig.id);
+      const t = a ?? orig;
+      filas.push([
+        "Temperatura",
+        formatDateTimeAR(momentoControl(orig)),
+        cpMap.get(orig.checkpoint_id) ?? "",
+        `${t.recorded_temp} °C (${t.min_allowed} a ${t.max_allowed})`,
+        t.is_out_of_range ? "Fuera de rango" : "OK",
+        t.corrective_action || t.notes || "",
+        orig.operator_name,
+        a ? `${formatDateTimeAR(a.recorded_at)} ${a.amendment_reason ?? ""} (orig. ${orig.recorded_temp} °C)` : "",
+      ]);
+    }
+    for (const orig of poesLogs) {
+      const a = poesAmend.get(orig.id);
+      const p = a ?? orig;
+      const fallas = p.items_checked.filter((i) => !i.ok).map((i) => i.item).join("; ");
+      filas.push([
+        "POES",
+        formatDateTimeAR(momentoControl(orig)),
+        cpMap.get(orig.checkpoint_id) ?? "",
+        `${p.items_checked.filter((i) => i.ok).length}/${p.items_checked.length} ítems`,
+        p.all_passed ? "OK" : "Con observaciones",
+        [p.shift, p.sanitizer_used, fallas && `No conforme: ${fallas}`, p.notes].filter(Boolean).join(" · "),
+        orig.operator_name,
+        a ? `${formatDateTimeAR(a.recorded_at)} ${a.amendment_reason ?? ""}` : "",
+      ]);
+    }
+    for (const r of recepciones) {
+      filas.push([
+        "Recepción",
+        formatDateTimeAR(r.recorded_at),
+        cpMap.get(r.checkpoint_id) ?? "",
+        `${r.product} · ${r.supplier} · lote ${r.lot ?? "-"} · vence ${r.expiry_date ?? "-"}${r.recorded_temp !== null ? ` · ${r.recorded_temp} °C` : ""}`,
+        r.accepted ? "Aceptada" : "Rechazada",
+        [!r.transport_ok && "transporte no conforme", !r.packaging_ok && "envase no conforme", !r.label_ok && "rótulo no conforme", r.rejection_reason, r.notes].filter(Boolean).join(" · "),
+        r.operator_name,
+        "",
+      ]);
+    }
+    for (const c of capas) {
+      filas.push([
+        "Desvío / CAPA",
+        formatDateTimeAR(c.created_at),
+        c.checkpoint_id ? cpMap.get(c.checkpoint_id) ?? "" : "",
+        c.severity,
+        c.status.replace("_", " "),
+        [c.title, c.description, c.corrective_action && `AC: ${c.corrective_action}`].filter(Boolean).join(" · "),
+        c.reported_by,
+        "",
+      ]);
+    }
+    for (const a of actividades) {
+      filas.push(["Bitácora DT", a.activity_date, "", a.kind, "", a.description, a.author_name, ""]);
+    }
+    descargarCsv(`delta-${plant.slug}-${diaAR(new Date())}.csv`, filas);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -105,14 +216,38 @@ export default function AuditReportPage() {
               <option value={90}>Últimos 90 días</option>
             </select>
           </div>
-          <button
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
-          >
-            <Printer className="h-4 w-4" />
-            Descargar / Imprimir PDF de Auditoría
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={exportarCsv}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <FileDown className="h-4 w-4" />
+              Excel (CSV)
+            </button>
+            {!doc && (
+              <button
+                onClick={emitir}
+                disabled={loading || emitiendo}
+                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <FileSignature className="h-4 w-4" />
+                {emitiendo ? "Emitiendo…" : "Emitir carpeta verificable"}
+              </button>
+            )}
+            <button
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+            >
+              <Printer className="h-4 w-4" />
+              Descargar PDF
+            </button>
+          </div>
         </div>
+
+        {emitError && (
+          <div className="no-print mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{emitError}</div>
+        )}
 
         {/* Documento formal imprimible */}
         <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-10 print:border-0 print:p-0 print:shadow-none">
@@ -122,7 +257,7 @@ export default function AuditReportPage() {
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
                   <ShieldCheck className="h-4 w-4" />
-                  Paquete de Auditoría BPM / POES / CAPAs
+                  Carpeta de inspección · BPM / POES / CAPAs
                 </div>
                 <h1 className="mt-1 text-2xl font-bold text-slate-900">
                   {plant?.name ?? "Establecimiento"}
@@ -134,8 +269,10 @@ export default function AuditReportPage() {
               <div className="text-right text-xs text-slate-600">
                 {plant?.rne && <p className="font-semibold text-slate-900">{plant.rne}</p>}
                 <p>DT: {plant?.technical_director ?? "—"}</p>
-                <p>Período: últimos {daysBack} días</p>
-                <p>Emitido: {generatedAt}</p>
+                <p>
+                  Período: {rango ? `${formatDateAR(rango.desde)} al ${formatDateAR(rango.hasta)}` : `últimos ${daysBack} días`}
+                </p>
+                <p>{doc ? "Emitido" : "Generado"}: {generatedAt}</p>
                 {displayName && <p>Emitido por: {displayName}</p>}
               </div>
             </div>
@@ -166,6 +303,39 @@ export default function AuditReportPage() {
                   <p className="text-xl font-bold text-amber-700">{openCapasCount}</p>
                 </div>
               </section>
+              {/* Índice por requisito */}
+              <section className="print-break-inside-avoid">
+                <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Contenido</h2>
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-300 text-slate-600">
+                      <th className="py-1.5 pr-2">Sección</th>
+                      <th className="py-1.5 pr-2">Requisito</th>
+                      <th className="py-1.5 text-right">Registros</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {[
+                      ["1. Temperaturas de cámaras y equipos", "CAA art. 18 quater; Res. GMC 80/96 4.1.4.2.3", tempLogs.length],
+                      ["2. POES de limpieza y desinfección", "CAA art. 18 bis; Res. SENASA 233/98 cap. XXXI", poesLogs.length],
+                      ["3. Recepción de materias primas", "CAA arts. 16 inc. 4 y 18 tris (trazabilidad)", recepciones.length],
+                      ["4. Desvíos y acciones correctivas", "CAA art. 18 bis IV.c (HACCP)", capas.length],
+                      ["5. Actividades del Director Técnico", "CAA art. 17 (Res. Conj. 6/2025)", actividades.length],
+                    ].map(([sec, req, n]) => (
+                      <tr key={String(sec)}>
+                        <td className="py-1.5 pr-2 font-medium text-slate-900">{sec}</td>
+                        <td className="py-1.5 pr-2 text-slate-600">{req}</td>
+                        <td className="py-1.5 text-right tabular-nums">{n}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  Cada registro tiene la hora del servidor y la firma con PIN de quien lo cargó. Ningún registro se
+                  puede editar ni borrar; las correcciones figuran como enmiendas, junto al valor original.
+                </p>
+              </section>
+
               {amendCount > 0 && (
                 <p className="text-xs text-slate-600">
                   {amendCount} registro(s) con enmienda: se muestra el valor vigente, el original,
@@ -177,7 +347,8 @@ export default function AuditReportPage() {
               {/* 1. Temperaturas */}
               <section className="print-break-inside-avoid">
                 <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
-                  1. Registro de Temperaturas de Cámaras y Equipos
+                  1. Temperaturas de cámaras y equipos
+                  <span className="ml-2 text-xs font-normal text-slate-500">CAA art. 18 quater</span>
                 </h2>
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -250,7 +421,8 @@ export default function AuditReportPage() {
               {/* 2. POES */}
               <section className="print-break-inside-avoid">
                 <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
-                  2. Registros POES (Limpieza y Desinfección)
+                  2. POES de limpieza y desinfección
+                  <span className="ml-2 text-xs font-normal text-slate-500">CAA art. 18 bis · Res. SENASA 233/98</span>
                 </h2>
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -314,10 +486,69 @@ export default function AuditReportPage() {
                 </table>
               </section>
 
-              {/* 3. CAPAs */}
+              {/* 3. Recepción */}
               <section className="print-break-inside-avoid">
                 <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
-                  3. Registro de Desvíos y Acciones Correctivas (CAPAs)
+                  3. Recepción de materias primas
+                  <span className="ml-2 text-xs font-normal text-slate-500">CAA arts. 16 inc. 4 y 18 tris</span>
+                </h2>
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-300 bg-slate-50 text-slate-600">
+                      <th className="p-2">Fecha / Hora</th>
+                      <th className="p-2">Producto · Proveedor</th>
+                      <th className="p-2">Lote · Vence</th>
+                      <th className="p-2">Temp.</th>
+                      <th className="p-2">Verificaciones</th>
+                      <th className="p-2">Decisión</th>
+                      <th className="p-2">Operario</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {recepciones.map((r) => {
+                      const fallas = [!r.transport_ok && "transporte", !r.packaging_ok && "envase", !r.label_ok && "rótulo"].filter(Boolean);
+                      return (
+                        <tr key={r.id}>
+                          <td className="whitespace-nowrap p-2">{formatDateTimeAR(r.recorded_at)}</td>
+                          <td className="p-2">
+                            <span className="font-medium">{r.product}</span> · {r.supplier}
+                            {r.quantity ? ` · ${r.quantity}` : ""}
+                          </td>
+                          <td className="whitespace-nowrap p-2">
+                            {r.lot ?? "—"} · {r.expiry_date ? r.expiry_date.split("-").reverse().join("/") : "—"}
+                          </td>
+                          <td className={`whitespace-nowrap p-2 ${r.temp_out_of_range ? "font-bold text-red-700" : ""}`}>
+                            {r.recorded_temp !== null ? `${r.recorded_temp} °C` : "—"}
+                          </td>
+                          <td className="p-2">{fallas.length ? <span className="font-semibold text-red-700">No conforme: {fallas.join(", ")}</span> : "Conforme"}</td>
+                          <td className="p-2">
+                            {r.accepted ? (
+                              <span className="font-semibold text-emerald-700">ACEPTADA</span>
+                            ) : (
+                              <span className="font-bold text-red-700">RECHAZADA{r.rejection_reason ? `: ${r.rejection_reason}` : ""}</span>
+                            )}
+                          </td>
+                          <td className="p-2">{r.operator_name}</td>
+                        </tr>
+                      );
+                    })}
+                    {recepciones.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="p-4 text-center text-slate-400">Sin recepciones en el período.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+                {rechazadas > 0 && (
+                  <p className="mt-1 text-[11px] text-slate-600">{rechazadas} recepción(es) rechazada(s) en el período.</p>
+                )}
+              </section>
+
+              {/* 4. CAPAs */}
+              <section className="print-break-inside-avoid">
+                <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                  4. Desvíos y acciones correctivas (CAPAs)
+                  <span className="ml-2 text-xs font-normal text-slate-500">CAA art. 18 bis IV.c</span>
                 </h2>
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -358,6 +589,29 @@ export default function AuditReportPage() {
                 </table>
               </section>
 
+              {/* 5. Bitácora del DT */}
+              <section className="print-break-inside-avoid">
+                <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                  5. Actividades del Director Técnico
+                  <span className="ml-2 text-xs font-normal text-slate-500">CAA art. 17</span>
+                </h2>
+                {actividades.length === 0 ? (
+                  <p className="text-xs text-slate-500">Sin actividades registradas en el período.</p>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <tbody className="divide-y divide-slate-200">
+                      {actividades.map((a) => (
+                        <tr key={a.id}>
+                          <td className="whitespace-nowrap p-2">{a.activity_date.split("-").reverse().join("/")}</td>
+                          <td className="p-2">{a.description}</td>
+                          <td className="p-2">{a.author_name}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+
               {/* Bloque de firmas */}
               <footer className="print-break-inside-avoid mt-12 grid grid-cols-2 gap-10 border-t border-slate-200 pt-10 text-center text-xs text-slate-600">
                 <div>
@@ -373,6 +627,15 @@ export default function AuditReportPage() {
                   <p>Firma y Aclaración — {plant?.name}</p>
                 </div>
               </footer>
+
+              {doc ? (
+                <VerificacionQR doc={doc} />
+              ) : (
+                <p className="no-print text-xs text-slate-500">
+                  Emití la carpeta para sumarle un QR con el que un inspector o auditor verifica que los registros no
+                  fueron alterados.
+                </p>
+              )}
             </div>
           )}
         </article>

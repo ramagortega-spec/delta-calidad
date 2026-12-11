@@ -10,6 +10,17 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Conectado repo GitHub `ramagortega-spec/delta-calidad` (`main`) y desplegado a producción en https://delta-calidad.vercel.app (`dpl_AA1QY6c3CqHX4vnnmaYQg68XK5tk`, commit `5e57553`).
   - Verificado en producción: `/` y `/auditoria` redirigen (`307`) a `/login`, lectura anónima en Supabase bloqueada (`401`).
 
+## 2026-12-11 (fase A)
+- **[Claude]** Fase A de la hoja de ruta comercial (pedido de Ramiro: "ok sigamos"):
+  - Migración `supabase/migrations/20261212_fase_a.sql` (idempotente): `checkpoints.frequency` (`diaria` / `semanal` / `mensual`; `daily_target` pasa a ser la meta por período) y nuevo `control_type` `reception`; tabla `reception_logs` (append-only, hora del servidor); CAPAs con `source` `reception_alert`; tabla `dt_activities` (bitácora del DT, append-only); tabla `issued_documents` (documentos emitidos con hash SHA-256 de los registros que cubren, inmutable). Probada en Postgres 16 local con `checklist_items` jsonb y text[].
+  - **Informe mensual del DT** (`/informe`): cumplimiento por punto de control (el período en curso no penaliza), desvíos, recepciones, CAPAs pendientes y vencidas, bitácora del DT (CAA art. 17, Res. Conj. 6/2025). "Emitir y firmar" guarda el documento y le agrega un QR de verificación.
+  - **Recepción de materias primas**: formulario QR + PIN (proveedor, producto, lote, vencimiento, cantidad, temperatura, transporte, envase, rótulo, aceptada o rechazada con motivo). Si algo no es conforme abre CAPA. Pestaña "Recepciones" en el tablero y sección en la carpeta. No se carga por foto.
+  - **Agenda y "Qué falta"** (`/pendientes`): pendientes del día, semana o mes en todas las plantas del usuario, con CAPAs abiertas y vencidas. El semáforo del tablero usa la frecuencia de cada punto.
+  - **Carpeta de inspección** (`/auditoria`): índice por requisito legal (CAA, GMC 80/96, SENASA 233/98), secciones de recepción y bitácora del DT, "Emitir carpeta verificable" con QR, y exportación a Excel (CSV con `;` y BOM).
+  - **Verificación pública** `/v/[id]` + `GET /api/verificar/[id]`: recalcula el hash con el mismo corte de la emisión y muestra si los registros siguen intactos, sin exponer su contenido.
+  - **Planta de demo** `supabase/seed/demo_planta.sql`: "Pastas La Demo" con 60 días de historia (temperaturas, POES, recepciones, CAPAs cerradas y abiertas, bitácora del DT). Para fechar en el pasado apaga los triggers de hora del servidor solo durante la carga, dentro de una transacción.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
 ## 2026-12-11
 - **[Claude]** Login del DT y aislamiento por planta:
   - Migración `supabase/migrations/20261211_login_dt.sql`: tabla `plant_members` (usuario ↔ planta, roles `dt` / `dueno` / `lectura`; un DT puede tener varias plantas), función `is_plant_member` y políticas RLS de lectura solo para miembros en `plants`, `checkpoints`, `temperature_logs`, `poes_logs` y `capas`. Se borran las políticas abiertas del MVP y se revoca todo acceso de `anon`. Funciones `add_plant_member` / `remove_plant_member` (solo SQL editor). Columna `amended_by` y trigger que valida que la enmienda sea de un registro original de la misma planta y punto de control. Probada contra Postgres 16 local (con las tablas equivalentes y un esquema `auth` simulado).
