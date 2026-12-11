@@ -7,11 +7,13 @@
 //                                    Con onboarding@resend.dev solo llega al correo de la cuenta de Resend.
 //   AVISOS_CORREO_RESPONDER_A        opcional, a dónde van las respuestas (por ejemplo tu correo)
 
+import { envFlag, envVar } from "@/lib/env";
+
 export function correoHabilitado(): boolean {
   return (
-    process.env.AVISOS_CORREO_HABILITADOS === "true" &&
-    Boolean(process.env.RESEND_API_KEY) &&
-    Boolean(process.env.AVISOS_CORREO_REMITENTE)
+    envFlag("AVISOS_CORREO_HABILITADOS") &&
+    Boolean(envVar("RESEND_API_KEY")) &&
+    Boolean(envVar("AVISOS_CORREO_REMITENTE"))
   );
 }
 
@@ -37,8 +39,8 @@ export async function enviarCorreo(params: {
   /** Evita duplicados si se reintenta un envío que Resend ya aceptó (vale 24 h). */
   claveIdempotencia?: string;
 }): Promise<CorreoResultado> {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.AVISOS_CORREO_REMITENTE;
+  const key = envVar("RESEND_API_KEY");
+  const from = envVar("AVISOS_CORREO_REMITENTE");
   if (!key || !from) return { ok: false, error: "Faltan RESEND_API_KEY o AVISOS_CORREO_REMITENTE" };
   const headers: Record<string, string> = {
     Authorization: `Bearer ${key}`,
@@ -52,7 +54,7 @@ export async function enviarCorreo(params: {
     text: params.texto,
     html: params.html,
   };
-  if (process.env.AVISOS_CORREO_RESPONDER_A) body.reply_to = process.env.AVISOS_CORREO_RESPONDER_A;
+  if (envVar("AVISOS_CORREO_RESPONDER_A")) body.reply_to = envVar("AVISOS_CORREO_RESPONDER_A");
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",

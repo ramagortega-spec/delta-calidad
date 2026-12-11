@@ -1,5 +1,6 @@
 // Partes puras de los avisos (sin base de datos): qué puntos recordar hoy y cómo listarlos.
 import { diaAR, frecuencia } from "@/lib/agenda";
+import { envVar } from "@/lib/env";
 import type { Checkpoint } from "@/lib/types";
 
 /** ¿Corresponde recordar hoy un punto de control con esta frecuencia? */
@@ -41,7 +42,7 @@ function escaparHtml(s: string): string {
 
 /** Dirección pública de Delta para el enlace del correo, si se conoce. */
 export function urlDelta(): string | null {
-  const explicita = process.env.AVISOS_URL_DELTA?.trim();
+  const explicita = envVar("AVISOS_URL_DELTA");
   if (explicita && /^https:\/\//.test(explicita)) return explicita.replace(/\/+$/, "");
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   return vercel ? `https://${vercel}` : null;

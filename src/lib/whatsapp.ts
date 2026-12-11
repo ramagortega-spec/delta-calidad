@@ -10,17 +10,19 @@
 //   WHATSAPP_PLANTILLA_DESVIO          opcional, por defecto delta_desvio
 //   WHATSAPP_PLANTILLA_RECORDATORIO    opcional, por defecto delta_recordatorio
 
+import { envFlag, envVar } from "@/lib/env";
+
 export function whatsappHabilitado(): boolean {
   return (
-    process.env.AVISOS_WHATSAPP_HABILITADOS === "true" &&
-    Boolean(process.env.WHATSAPP_ACCESS_TOKEN) &&
-    Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID)
+    envFlag("AVISOS_WHATSAPP_HABILITADOS") &&
+    Boolean(envVar("WHATSAPP_ACCESS_TOKEN")) &&
+    Boolean(envVar("WHATSAPP_PHONE_NUMBER_ID"))
   );
 }
 
 export const PLANTILLAS = {
-  desvio: () => process.env.WHATSAPP_PLANTILLA_DESVIO || "delta_desvio",
-  recordatorio: () => process.env.WHATSAPP_PLANTILLA_RECORDATORIO || "delta_recordatorio",
+  desvio: () => envVar("WHATSAPP_PLANTILLA_DESVIO") || "delta_desvio",
+  recordatorio: () => envVar("WHATSAPP_PLANTILLA_RECORDATORIO") || "delta_recordatorio",
 };
 
 /**
@@ -54,10 +56,10 @@ export async function enviarPlantilla(params: {
   template: string;
   parametros: string[];
 }): Promise<EnvioResultado> {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const token = envVar("WHATSAPP_ACCESS_TOKEN");
+  const phoneId = envVar("WHATSAPP_PHONE_NUMBER_ID");
   if (!token || !phoneId) return { ok: false, error: "Faltan WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID" };
-  const version = process.env.WHATSAPP_API_VERSION || "v23.0";
+  const version = envVar("WHATSAPP_API_VERSION") || "v23.0";
   const url = `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneId)}/messages`;
   const body = {
     messaging_product: "whatsapp",
@@ -66,7 +68,7 @@ export async function enviarPlantilla(params: {
     type: "template",
     template: {
       name: params.template,
-      language: { code: process.env.WHATSAPP_IDIOMA || "es_AR" },
+      language: { code: envVar("WHATSAPP_IDIOMA") || "es_AR" },
       components: params.parametros.length
         ? [
             {
