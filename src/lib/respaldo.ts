@@ -1,10 +1,13 @@
 // Copia semanal automática: el cron de los domingos guarda la exportación completa de cada planta
 // en el bucket privado "respaldos" (ruta <plant_id>/<AAAA-MM-DD>.json) y deja las últimas 12.
-// Es un resguardo propio de Delta, aparte del respaldo de Supabase. Solo servidor.
+// Es un resguardo propio de Delta (el plan gratis de Supabase no hace respaldos). Si están las
+// variables RESPALDO_GITHUB_*, la misma copia se sube también fuera de Supabase (respaldo-externo.ts).
+// Solo servidor.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { diaAR } from "@/lib/agenda";
 import { armarExportacion } from "@/lib/exportar";
+import { respaldoExternoConfigurado, subirRespaldoExterno } from "@/lib/respaldo-externo";
 
 export const BUCKET_RESPALDOS = "respaldos";
 const GUARDAR = 12;
@@ -40,12 +43,14 @@ export async function listarRespaldos(db: SupabaseClient, plantId: string): Prom
 export async function hacerRespaldos(
   db: SupabaseClient,
   ahora: Date = new Date()
-): Promise<{ plantas: number; errores: string[] }> {
+): Promise<{ plantas: number; afuera: number | null; errores: string[] }> {
   const hoy = diaAR(ahora);
   const { data: plantas, error } = await db.from("plants").select("*").order("created_at");
   if (error) throw error;
   const errores: string[] = [];
   let hechas = 0;
+  const externo = respaldoExternoConfigurado();
+  let afuera = 0;
   for (const planta of plantas ?? []) {
     const id = planta.id as string;
     try {
@@ -55,6 +60,15 @@ export async function hacerRespaldos(
       const { error: upErr } = await db.storage
         .from(BUCKET_RESPALDOS)
         .upload(`${id}/${hoy}.json`, Buffer.from(json), { contentType: "application/json", upsert: true });
+      // La copia de afuera se intenta aunque el bucket de Supabase haya fallado.
+      if (externo) {
+        try {
+          await subirRespaldoExterno(String(planta.slug ?? id), hoy, json);
+          afuera++;
+        } catch (e) {
+          errores.push(`${planta.slug ?? id} (copia fuera de Supabase): ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
       if (upErr) throw upErr;
       hechas++;
       console.log(`Copia semanal ${planta.slug ?? id}: ${json.length} bytes, SHA-256 ${sha256}`);
@@ -64,5 +78,5 @@ export async function hacerRespaldos(
       errores.push(`${planta.slug ?? id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  return { plantas: hechas, errores };
+  return { plantas: hechas, afuera: externo ? afuera : null, errores };
 }

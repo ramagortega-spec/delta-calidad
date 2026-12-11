@@ -1,5 +1,8 @@
 // Cron diario (vercel.json, 16 h de Argentina). Hace estas cosas, cada una con su interruptor:
-// - Domingos: copia semanal de cada planta al bucket privado "respaldos" (RESPALDO_SEMANAL=true).
+// - Siempre: una consulta liviana a la base, para que el plan gratis de Supabase no pause el
+//   proyecto por falta de actividad (lo pausa tras una semana con poca actividad).
+// - Domingos: copia semanal de cada planta al bucket privado "respaldos" (RESPALDO_SEMANAL=true) y,
+//   con RESPALDO_GITHUB_REPO y RESPALDO_GITHUB_TOKEN, también a un repositorio privado de GitHub.
 // - Avisa por correo al DT y al dueño 7 días y 1 día antes de que termine la prueba gratis.
 // - Encola el recordatorio de lo que falta cargar hoy y el de CAPAs vencidas, y reintenta los
 //   avisos que fallaron en las últimas 24 h (solo con algún canal de avisos encendido).
@@ -29,6 +32,16 @@ export async function GET(req: Request) {
   const db = getSupabaseAdmin();
   const out: Record<string, unknown> = { ok: true };
   let fallo = false;
+
+  // Mantener activa la base (plan gratis de Supabase). No depende de ningún interruptor.
+  try {
+    const { error } = await db.from("plants").select("id", { head: true, count: "exact" }).limit(1);
+    if (error) throw error;
+    out.baseActiva = true;
+  } catch (e) {
+    console.error("Consulta para mantener activa la base", e instanceof Error ? e.message : e);
+    out.baseActiva = false;
+  }
 
   if (respaldoSemanalHabilitado() && tocaRespaldo()) {
     try {

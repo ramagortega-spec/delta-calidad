@@ -20,6 +20,7 @@ import { limitesTexto } from "@/lib/recepciones";
 import { BPM, esBpm } from "@/lib/bpm";
 import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
 import { comprimirCoa } from "@/lib/comprimir-coa";
+import { comprimirFoto } from "@/lib/comprimir-foto";
 import {
   descartar,
   encolar,
@@ -408,7 +409,7 @@ export default function OperatorQrPage() {
       if (checkpoint.control_type === "poes" && evidenciaFile) {
         const fd = new FormData();
         fd.append("data", JSON.stringify(payload));
-        const blob = await comprimirCoa(evidenciaFile);
+        const blob = await comprimirFoto(evidenciaFile, "evidencia");
         if (blob.size > 4 * 1024 * 1024) throw new Error("La foto es muy pesada (máx. 4 MB).");
         fd.append("evidencia", blob, "evidencia.jpg");
         body = fd;
