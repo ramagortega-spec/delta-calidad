@@ -195,7 +195,7 @@ export default function AuditReportPage() {
         c.checkpoint_id ? cpMap.get(c.checkpoint_id) ?? "" : "",
         c.severity,
         c.status.replace("_", " "),
-        [c.title, c.description, c.corrective_action && `AC: ${c.corrective_action}`].filter(Boolean).join(" · "),
+        [c.title, c.description, c.root_cause && `Causa raíz: ${c.root_cause}`, c.corrective_action && `AC: ${c.corrective_action}`, c.closed_at && `Cerrada: ${formatDateAR(c.closed_at)}`].filter(Boolean).join(" · "),
         c.reported_by,
         "",
       ]);
@@ -589,6 +589,11 @@ export default function AuditReportPage() {
                         <td className="p-2">
                           <p className="font-semibold text-slate-900">{c.title}</p>
                           <p className="text-slate-600">{c.description}</p>
+                          {c.root_cause && (
+                            <p className="mt-0.5 text-slate-800">
+                              <strong>Causa raíz:</strong> {c.root_cause}
+                            </p>
+                          )}
                           {c.corrective_action && (
                             <p className="mt-0.5 text-slate-800">
                               <strong>AC:</strong> {c.corrective_action}
@@ -596,7 +601,10 @@ export default function AuditReportPage() {
                           )}
                         </td>
                         <td className="p-2">{c.responsible}</td>
-                        <td className="p-2 uppercase">{c.status.replace("_", " ")}</td>
+                        <td className="p-2 uppercase">
+                          {c.status.replace("_", " ")}
+                          {c.closed_at && <span className="block normal-case text-slate-500">{formatDateAR(c.closed_at)}</span>}
+                        </td>
                       </tr>
                     ))}
                     {capas.length === 0 && (
