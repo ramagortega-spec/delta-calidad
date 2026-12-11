@@ -1,6 +1,7 @@
 // Paso 1 de la carga por foto: recibe la foto de una planilla en papel, la guarda en Storage
 // (privado) y le pide a Claude que la transcriba. NO crea registros: devuelve las filas para que
 // el operario las revise y confirme con su PIN en /api/planillas/confirmar.
+import { esBpm } from "@/lib/bpm";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
@@ -39,6 +40,9 @@ export async function POST(req: Request) {
     });
     if (ctx.cp.control_type === "reception") {
       throw new CargaError("La recepción de materias primas se carga desde el formulario, no por foto.");
+    }
+    if (esBpm(ctx.cp.control_type)) {
+      throw new CargaError("Este registro se carga desde el formulario, no por foto.");
     }
 
     const file = form.get("image");

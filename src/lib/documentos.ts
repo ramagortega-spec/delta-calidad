@@ -6,7 +6,9 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cumplimiento, diaAR, frecuencia } from "@/lib/agenda";
+import { esBpm } from "@/lib/bpm";
 import type {
+  BpmLog,
   Capa,
   Checkpoint,
   DtActivity,
@@ -41,6 +43,14 @@ export interface Registros {
   receptions: ReceptionLog[];
   capas: Capa[];
   activities: DtActivity[];
+  /** Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets). */
+  bpm: BpmLog[];
+}
+
+/** Tabla que todavía no existe (migración sin aplicar): Postgres 42P01 o PostgREST PGRST205. */
+function faltaTabla(e: unknown): boolean {
+  const code = (e as { code?: string } | null)?.code;
+  return code === "42P01" || code === "PGRST205";
 }
 
 /**
@@ -59,7 +69,7 @@ export async function recolectar(
   const enRango = (iso: string) => Date.parse(iso) >= d0 && Date.parse(iso) <= d1;
   const fin = d1 < Date.parse(corte) ? hasta : corte;
 
-  const [checkpoints, tempRows, poesRows, receptions, capas, activities] = await Promise.all([
+  const [checkpoints, tempRows, poesRows, receptions, capas, activities, bpm] = await Promise.all([
     todas<Checkpoint>((a, b) => db.from("checkpoints").select("*").eq("plant_id", plantId).order("id").range(a, b)),
     // Las cargas por foto se hacen después del control y las enmiendas después del original:
     // alcanza con todo lo cargado entre `desde` y el corte, y después se filtra por momento.
@@ -114,6 +124,19 @@ export async function recolectar(
         .order("id")
         .range(a, b)
     ),
+    todas<BpmLog>((a, b) =>
+      db
+        .from("bpm_logs")
+        .select("*")
+        .eq("plant_id", plantId)
+        .gte("recorded_at", desde)
+        .lte("recorded_at", fin)
+        .order("id")
+        .range(a, b)
+    ).catch((e) => {
+      if (faltaTabla(e)) return [] as BpmLog[];
+      throw e;
+    }),
   ]);
 
   const temps = tempRows.filter((t) => !t.amends_id && enRango(momento(t)));
@@ -129,11 +152,15 @@ export async function recolectar(
     receptions,
     capas,
     activities,
+    bpm,
   };
 }
 
-/** Versión del hash que usan los documentos nuevos. La 2 suma el COA de cada recepción. */
-export const HASH_VERSION = 2;
+/**
+ * Versión del hash que usan los documentos nuevos. La 2 suma el COA de cada recepción; la 3, los
+ * registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets).
+ */
+export const HASH_VERSION = 3;
 
 /**
  * Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra).
@@ -166,6 +193,11 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
     c.id, c.checkpoint_id, c.source, c.severity, c.title, c.description, c.reported_by, c.created_at,
   ];
   const act = (a: DtActivity) => [a.id, a.activity_date, a.kind, a.description, a.author_name, a.created_at];
+  const bpm = (b: BpmLog) => [
+    b.id, b.checkpoint_id, b.control_type, b.operator_id, b.operator_name, b.data, b.min_allowed,
+    b.max_allowed, b.conforme, b.fallas, b.resumen, b.firmas, b.notes, b.recorded_at,
+  ];
+  const conBpm = version >= 3;
   const canon = JSON.stringify({
     v: version,
     temps: porId(r.temps).map(temp),
@@ -175,10 +207,11 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
     receptions: porId(r.receptions).map(rec),
     capas: porId(r.capas).map(capa),
     activities: porId(r.activities).map(act),
+    ...(conBpm ? { bpm: porId(r.bpm ?? []).map(bpm) } : {}),
   });
   const cantidad =
     r.temps.length + r.tempAmends.length + r.poes.length + r.poesAmends.length +
-    r.receptions.length + r.capas.length + r.activities.length;
+    r.receptions.length + r.capas.length + r.activities.length + (conBpm ? (r.bpm ?? []).length : 0);
   return { hash: createHash("sha256").update(canon).digest("hex"), cantidad };
 }
 
@@ -202,6 +235,7 @@ export interface Resumen {
   temperaturas: { total: number; fueraDeRango: number };
   poes: { total: number; conObservaciones: number };
   recepciones: { total: number; rechazadas: number; conObservaciones: number; sinCoa: number; coaFueraEspec: number };
+  bpm: { total: number; noConformes: number };
   capas: { abiertasEnPeriodo: number; cerradasEnPeriodo: number; abiertasHoy: number; vencidas: number };
   enmiendas: number;
   actividadesDt: number;
@@ -244,10 +278,15 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
         const xs = r.receptions.filter((x) => x.checkpoint_id === cp.id);
         momentos = xs.map((x) => x.recorded_at);
         desvios = xs.filter(recConObs).length;
+      } else if (esBpm(cp.control_type)) {
+        const xs = (r.bpm ?? []).filter((x) => x.checkpoint_id === cp.id);
+        momentos = xs.map((x) => x.recorded_at);
+        desvios = xs.filter((x) => !x.conforme).length;
       }
       // La recepción depende de que llegue mercadería: no tiene meta de cumplimiento.
+      // Los BPM sin meta (alérgenos, carnets) se cargan cuando corresponde: tampoco.
       const c =
-        cp.control_type === "reception"
+        cp.control_type === "reception" || (esBpm(cp.control_type) && cp.daily_target <= 0)
           ? { esperados: 0, hechos: momentos.length, porcentaje: null }
           : cumplimiento(cp, momentos, desdeDia, hastaDia);
       return {
@@ -278,6 +317,7 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
       sinCoa: r.receptions.filter((x) => x.coa_status === "falta").length,
       coaFueraEspec: r.receptions.filter((x) => x.coa_out_of_spec).length,
     },
+    bpm: { total: (r.bpm ?? []).length, noConformes: (r.bpm ?? []).filter((x) => !x.conforme).length },
     capas: {
       abiertasEnPeriodo: r.capas.length,
       cerradasEnPeriodo: capasActuales.filter(

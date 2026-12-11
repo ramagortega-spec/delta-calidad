@@ -7,7 +7,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { diaAR } from "@/lib/agenda";
 import { limitesTexto } from "@/lib/recepciones";
 import { programarAvisoDesvio } from "@/lib/avisos";
-import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, MaterialSpec } from "@/lib/types";
+import { BPM, BpmError, esBpm, evaluarBpm, type EvaluacionBpm } from "@/lib/bpm";
+import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, FirmaBpm, MaterialSpec } from "@/lib/types";
 
 export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
 export const clean = (s: unknown, max = 1000) => (typeof s === "string" ? s.trim().slice(0, max) : "");
@@ -110,6 +111,52 @@ export interface Lectura {
   coaStatus?: unknown;
   /** Valores del COA en el orden de los parámetros de la especificación. */
   coaValues?: unknown;
+  // Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets)
+  /** Valores del formulario, con las claves definidas en src/lib/bpm.ts. */
+  bpm?: unknown;
+  /** Capacitación: PIN de cada asistente que firma. */
+  asistentesPins?: unknown;
+  /** Capacitación: asistentes sin PIN, uno por línea. */
+  asistentesSinPin?: unknown;
+}
+
+const MAX_ASISTENTES = 60;
+
+function evaluar(ctx: Contexto, l: Lectura): EvaluacionBpm {
+  const tipo = ctx.cp.control_type;
+  if (!esBpm(tipo)) throw new Error("No es un registro BPM");
+  try {
+    return evaluarBpm(tipo, l.bpm, ctx.cp);
+  } catch (e) {
+    if (e instanceof BpmError) throw new CargaError(e.message);
+    throw e;
+  }
+}
+
+/** Valida el PIN de cada asistente (sin repetir) y arma la lista de firmas. */
+async function firmasAsistentes(db: SupabaseClient, ctx: Contexto, l: Lectura): Promise<FirmaBpm[]> {
+  const pins = Array.isArray(l.asistentesPins) ? l.asistentesPins.map((p) => clean(p, 6)).filter(Boolean) : [];
+  const sinPin = clean(l.asistentesSinPin, 4000)
+    .split(/\r?\n/)
+    .map((n) => n.trim().slice(0, 120))
+    .filter(Boolean);
+  if (pins.length + sinPin.length > MAX_ASISTENTES) throw new CargaError(`Máximo ${MAX_ASISTENTES} asistentes por registro.`);
+  if (pins.length + sinPin.length === 0) throw new CargaError("Agregá al menos un asistente.");
+  const firmas: FirmaBpm[] = [];
+  const vistos = new Set<string>();
+  for (const pin of pins) {
+    if (!/^[0-9]{4,6}$/.test(pin)) throw new CargaError("Cada PIN de asistente tiene que tener de 4 a 6 dígitos.");
+    const { data, error } = await db.rpc("verify_operator_pin", { p_plant_id: ctx.plant.id, p_pin: pin });
+    const op = Array.isArray(data) ? data[0] : data;
+    if (error || !op) throw new CargaError("No se pudo validar el PIN de un asistente.", 500);
+    if (op.locked) throw new CargaError("Demasiados intentos fallidos. Esperá 15 minutos.", 429);
+    if (!op.operator_id) throw new CargaError("Uno de los PIN de asistentes es incorrecto. Revisalos.", 401);
+    if (vistos.has(op.operator_id)) continue;
+    vistos.add(op.operator_id);
+    firmas.push({ operator_id: op.operator_id, name: op.operator_name });
+  }
+  for (const name of sinPin) firmas.push({ operator_id: null, name });
+  return firmas;
 }
 
 /** Archivo del COA (foto o PDF) recibido junto con la recepción. */
@@ -206,6 +253,8 @@ export async function validarLectura(ctx: Contexto, l: Lectura): Promise<void> {
     if (!clean(l.capaTitle, 200) || !clean(l.capaDescription, 2000)) {
       throw new CargaError("Completá el título y la descripción del desvío.");
     }
+  } else if (esBpm(cp.control_type)) {
+    evaluar(ctx, l);
   }
 }
 
@@ -427,6 +476,49 @@ export async function guardarLectura(
       if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
     return { outOfRange: conObs, capaCreated };
+  }
+
+  if (esBpm(cp.control_type)) {
+    if (origen.origin !== "qr") throw new CargaError("Este registro solo se carga desde el QR.");
+    const tipo = cp.control_type;
+    const def = BPM[tipo];
+    const ev = evaluar(ctx, l);
+    const firmas = def.firmas ? await firmasAsistentes(db, ctx, l) : [];
+    const { error } = await db.from("bpm_logs").insert({
+      plant_id: plant.id,
+      checkpoint_id: cp.id,
+      control_type: tipo,
+      operator_id: operatorId,
+      operator_name: operatorName,
+      data: ev.datos,
+      min_allowed: cp.min_temp,
+      max_allowed: cp.max_temp,
+      conforme: ev.conforme,
+      fallas: ev.fallas,
+      resumen: ev.resumen,
+      firmas,
+      notes,
+    });
+    if (error) throw new CargaError("No se pudo guardar el registro.", 500);
+    let capaCreated = false;
+    if (!ev.conforme && def.abreCapa && autoCapa) {
+      const { data: capaRow, error: capaErr } = await db.from("capas").insert({
+        plant_id: plant.id,
+        checkpoint_id: cp.id,
+        source: "bpm_alert",
+        severity: ev.severidad,
+        title: `${def.nombre} no conforme en ${cp.name}`,
+        description: `${ev.resumen}. No conforme: ${ev.fallas.join("; ")}. ${notes ?? ""}`.trim(),
+        corrective_action: corrective || null,
+        responsible,
+        status: "abierta",
+        reported_by: operatorName,
+        reported_by_operator_id: operatorId,
+      }).select("id").single();
+      capaCreated = !capaErr;
+      if (!capaErr) programarAvisoDesvio(capaRow?.id);
+    }
+    return { outOfRange: !ev.conforme, capaCreated };
   }
 
   // Reporte de desvío / CAPA

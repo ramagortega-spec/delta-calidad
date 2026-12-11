@@ -1,4 +1,6 @@
-export type ControlType = "temperature" | "poes" | "capa" | "reception";
+import type { DatosBpm, TipoBpm } from "@/lib/bpm";
+
+export type ControlType = "temperature" | "poes" | "capa" | "reception" | TipoBpm;
 export type Frequency = "diaria" | "semanal" | "mensual";
 export type CapaSeverity = "baja" | "media" | "alta" | "critica";
 export type RecordOrigin = "qr" | "foto";
@@ -81,7 +83,7 @@ export interface Capa {
   id: string;
   plant_id: string;
   checkpoint_id: string | null;
-  source: "manual" | "temperature_alert" | "poes_alert" | "reception_alert";
+  source: "manual" | "temperature_alert" | "poes_alert" | "reception_alert" | "bpm_alert";
   severity: CapaSeverity;
   title: string;
   description: string;
@@ -190,4 +192,29 @@ export interface IssuedDocument {
   content_hash: string;
   record_count: number;
   summary: Record<string, unknown>;
+}
+
+/** Firma de un asistente a una capacitación: con PIN (operator_id) o anotado sin PIN. */
+export interface FirmaBpm {
+  operator_id: string | null;
+  name: string;
+}
+
+/** Registro BPM (plagas, agua, calibración, capacitación, alérgenos, carnets). */
+export interface BpmLog {
+  id: string;
+  plant_id: string;
+  checkpoint_id: string;
+  control_type: TipoBpm;
+  operator_id: string | null;
+  operator_name: string;
+  data: DatosBpm;
+  min_allowed: number | null;
+  max_allowed: number | null;
+  conforme: boolean;
+  fallas: string[];
+  resumen: string;
+  firmas: FirmaBpm[];
+  notes: string | null;
+  recorded_at: string;
 }

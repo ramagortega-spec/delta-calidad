@@ -36,7 +36,7 @@ export async function momentosPorPunto(
   const map = new Map<string, string[]>();
   if (plantIds.length === 0) return map;
   const porMomento = `paper_recorded_at.gte.${desde},and(paper_recorded_at.is.null,recorded_at.gte.${desde})`;
-  const [temps, poes, recs] = await Promise.all([
+  const [temps, poes, recs, bpm] = await Promise.all([
     paginar((a, b) =>
       db
         .from("temperature_logs")
@@ -66,8 +66,18 @@ export async function momentosPorPunto(
         .order("recorded_at")
         .range(a, b)
     ),
+    // Registros BPM: si la migración de la fase 1 todavía no se aplicó, no hay tabla y se ignora.
+    paginar((a, b) =>
+      db
+        .from("bpm_logs")
+        .select("checkpoint_id, recorded_at")
+        .in("plant_id", plantIds)
+        .gte("recorded_at", desde)
+        .order("recorded_at")
+        .range(a, b)
+    ).catch(() => [] as Fila[]),
   ]);
-  for (const r of [...temps, ...poes, ...recs]) {
+  for (const r of [...temps, ...poes, ...recs, ...bpm]) {
     const list = map.get(r.checkpoint_id) ?? [];
     list.push(r.paper_recorded_at ?? r.recorded_at);
     map.set(r.checkpoint_id, list);

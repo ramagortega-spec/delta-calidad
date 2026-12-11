@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { diaAR, estadoPunto } from "@/lib/agenda";
+import { conMeta } from "@/lib/puntos";
 import { listaFaltantes, textoCorreo, tocaRecordar } from "@/lib/avisos-texto";
 import { correoHabilitado, enviarCorreo } from "@/lib/correo";
 import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
@@ -152,7 +153,7 @@ export async function encolarRecordatorios(db: SupabaseClient, ahora: Date = new
   const filas: FilaAviso[] = [];
   for (const plantId of plantIds) {
     const faltantes = ((cps ?? []) as Checkpoint[])
-      .filter((cp) => cp.plant_id === plantId && cp.control_type !== "capa" && cp.control_type !== "reception")
+      .filter((cp) => cp.plant_id === plantId && conMeta(cp.control_type) && cp.control_type !== "reception")
       .filter((cp) => tocaRecordar(cp, ahora))
       .map((cp) => ({ cp, faltan: estadoPunto(cp, momentos.get(cp.id) ?? [], ahora).faltan }))
       .filter((x) => x.faltan > 0)

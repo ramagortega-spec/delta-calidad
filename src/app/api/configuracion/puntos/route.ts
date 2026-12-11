@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
 import { clean } from "@/lib/registros";
+import { BPM, esBpm } from "@/lib/bpm";
+import { codigoQr, conMeta, TIPOS, usaRango } from "@/lib/puntos";
 import type { ControlType, Frequency } from "@/lib/types";
 
 interface Body {
@@ -20,28 +22,13 @@ interface Body {
   active?: boolean;
 }
 
-const TIPOS: ControlType[] = ["temperature", "poes", "reception", "capa"];
 const FRECUENCIAS: Frequency[] = ["diaria", "semanal", "mensual"];
-const PREFIJO: Record<ControlType, string> = { temperature: "TEMP", poes: "POES", reception: "REC", capa: "DESVIO" };
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(String(v).replace(",", "."));
-  if (!Number.isFinite(n) || Math.abs(n) > 1000) throw new Error("Temperatura inválida");
+  if (!Number.isFinite(n) || Math.abs(n) > 1000) throw new Error("Límite inválido");
   return n;
-}
-
-/** Código corto para la URL del QR: TEMP-CAMARA-1, POES-DEPOSITO, etc. */
-function codigoQr(tipo: ControlType, nombre: string): string {
-  const base = nombre
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 24)
-    .replace(/-+$/g, "");
-  return `${PREFIJO[tipo]}-${base || "PUNTO"}`;
 }
 
 export async function POST(req: Request) {
@@ -72,8 +59,12 @@ export async function POST(req: Request) {
   try {
     const name = clean(body?.name, 120);
     if (!name) throw new Error("Poné un nombre (ej. Cámara de frío 1)");
-    const minTemp = tipo === "temperature" || tipo === "reception" ? num(body?.minTemp) : null;
-    const maxTemp = tipo === "temperature" || tipo === "reception" ? num(body?.maxTemp) : null;
+    const tolerancia = esBpm(tipo) && BPM[tipo].limites?.tolerancia === true;
+    const minTemp = usaRango(tipo) && !tolerancia ? num(body?.minTemp) : null;
+    const maxTemp = usaRango(tipo) ? num(body?.maxTemp) : null;
+    if (tolerancia && maxTemp !== null && (maxTemp <= 0 || maxTemp > 10)) {
+      throw new Error("La tolerancia tiene que ser mayor a 0 y de hasta 10 °C");
+    }
     if (tipo === "temperature" && minTemp === null && maxTemp === null) {
       throw new Error("Un control de temperatura necesita al menos un límite");
     }
@@ -88,7 +79,8 @@ export async function POST(req: Request) {
     if (tipo === "poes" && items.length === 0) throw new Error("Un POES necesita al menos un ítem a verificar");
     const frequency = FRECUENCIAS.includes(body?.frequency as Frequency) ? (body!.frequency as Frequency) : "diaria";
     const target = Math.round(Number(body?.target ?? 1));
-    if (tipo !== "capa" && (!Number.isFinite(target) || target < 1 || target > 48)) {
+    const meta = conMeta(tipo);
+    if (meta && (!Number.isFinite(target) || target < 1 || target > 48)) {
       throw new Error("La meta por período tiene que ser entre 1 y 48");
     }
     fila = {
@@ -96,7 +88,7 @@ export async function POST(req: Request) {
       min_temp: minTemp,
       max_temp: maxTemp,
       checklist_items: items,
-      daily_target: tipo === "capa" ? 0 : target,
+      daily_target: meta ? target : 0,
       frequency,
       active: body?.active !== false,
     };

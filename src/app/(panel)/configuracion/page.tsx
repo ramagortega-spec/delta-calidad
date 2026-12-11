@@ -12,21 +12,9 @@ import { Avisos } from "@/components/Avisos";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
+import { BPM, esBpm, limitesBpmTexto } from "@/lib/bpm";
+import { conMeta, TIPO_AYUDA, TIPO_LABEL, TIPOS, usaRango } from "@/lib/puntos";
 import type { Checkpoint, ControlType, Frequency, MemberRole } from "@/lib/types";
-
-const TIPO_LABEL: Record<ControlType, string> = {
-  temperature: "Temperatura",
-  poes: "POES / limpieza",
-  reception: "Recepción de materias primas",
-  capa: "Reporte de desvíos",
-};
-
-const TIPO_AYUDA: Record<ControlType, string> = {
-  temperature: "Cámaras, heladeras, freezers, hornos o producto. El operario carga la temperatura con su PIN.",
-  poes: "Lista de verificación de limpieza y desinfección de un sector.",
-  reception: "Ingreso de mercadería con COA del proveedor, vencimiento, rótulo y temperatura.",
-  capa: "QR general para que cualquiera reporte un problema (no tiene meta).",
-};
 
 const POES_SUGERIDO = [
   "Pisos y zócalos limpios",
@@ -56,6 +44,7 @@ interface Operario {
 }
 
 const rango = (cp: Checkpoint) => {
+  if (esBpm(cp.control_type)) return BPM[cp.control_type].limites ? limitesBpmTexto(cp.control_type, cp.min_temp, cp.max_temp) : "—";
   if (cp.min_temp === null && cp.max_temp === null) return "—";
   if (cp.min_temp !== null && cp.max_temp !== null) return `${cp.min_temp} a ${cp.max_temp} °C`;
   return cp.min_temp !== null ? `mín. ${cp.min_temp} °C` : `máx. ${cp.max_temp} °C`;
@@ -119,17 +108,20 @@ export default function ConfiguracionPage() {
     cargar();
   }, [cargar]);
 
-  const nuevo = (tipo: ControlType) =>
+  const nuevo = (tipo: ControlType) => {
+    const bpm = esBpm(tipo) ? BPM[tipo] : null;
+    const sugerido = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
     setForm({
-      name: "",
+      name: bpm ? bpm.nombre : "",
       controlType: tipo,
-      minTemp: tipo === "temperature" ? "0" : "",
-      maxTemp: tipo === "temperature" ? "5" : "",
+      minTemp: tipo === "temperature" ? "0" : sugerido(bpm?.limites?.minSugerido),
+      maxTemp: tipo === "temperature" ? "5" : sugerido(bpm?.limites?.maxSugerido),
       items: tipo === "poes" ? [...POES_SUGERIDO] : [],
-      target: tipo === "temperature" ? "2" : "1",
-      frequency: "diaria",
+      target: tipo === "temperature" ? "2" : String(bpm?.metaSugerida || 1),
+      frequency: bpm?.frecuenciaSugerida ?? "diaria",
       active: true,
     });
+  };
 
   const editar = (cp: Checkpoint) =>
     setForm({
@@ -258,7 +250,8 @@ export default function ConfiguracionPage() {
     }
   };
 
-  const usaRango = form && (form.controlType === "temperature" || form.controlType === "reception");
+  const conRango = form ? usaRango(form.controlType) : false;
+  const limitesBpm = form && esBpm(form.controlType) ? BPM[form.controlType].limites : null;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -361,7 +354,7 @@ export default function ConfiguracionPage() {
             </h2>
             {canWrite && !form && (
               <div className="flex flex-wrap gap-2">
-                {(["temperature", "poes", "reception", "capa"] as ControlType[]).map((t) => (
+                {TIPOS.map((t) => (
                   <button
                     key={t}
                     onClick={() => {
@@ -398,13 +391,35 @@ export default function ConfiguracionPage() {
                         ? "Ej. Sala de elaboración"
                         : form.controlType === "reception"
                           ? "Ej. Recepción de refrigerados"
-                          : "Ej. Reporte de desvíos"
+                          : esBpm(form.controlType)
+                            ? `Ej. ${BPM[form.controlType].nombre}`
+                            : "Ej. Reporte de desvíos"
                   }
                   className={input}
                 />
               </label>
 
-              {usaRango && (
+              {conRango && limitesBpm && (
+                <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                  {!limitesBpm.tolerancia && (
+                    <label className="text-sm">
+                      <span className="font-semibold text-slate-800">
+                        {limitesBpm.etiqueta} mín. ({limitesBpm.unidad})
+                      </span>
+                      <input value={form.minTemp} onChange={(e) => setForm({ ...form, minTemp: e.target.value })} inputMode="decimal" className={input} />
+                    </label>
+                  )}
+                  <label className="text-sm">
+                    <span className="font-semibold text-slate-800">
+                      {limitesBpm.tolerancia ? `${limitesBpm.etiqueta} ± (${limitesBpm.unidad})` : `${limitesBpm.etiqueta} máx. (${limitesBpm.unidad})`}
+                    </span>
+                    <input value={form.maxTemp} onChange={(e) => setForm({ ...form, maxTemp: e.target.value })} inputMode="decimal" className={input} />
+                  </label>
+                  <p className="col-span-2 text-xs text-slate-500">{limitesBpm.ayuda}</p>
+                </div>
+              )}
+
+              {conRango && !limitesBpm && (
                 <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
                   <label className="text-sm">
                     <span className="font-semibold text-slate-800">Mín. °C</span>
@@ -457,7 +472,7 @@ export default function ConfiguracionPage() {
                 </div>
               )}
 
-              {form.controlType !== "capa" && (
+              {conMeta(form.controlType) && (
                 <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
                   <label className="text-sm">
                     <span className="font-semibold text-slate-800">Registros esperados</span>
@@ -528,7 +543,7 @@ export default function ConfiguracionPage() {
                     <td className="px-4 py-2.5">{TIPO_LABEL[cp.control_type]}</td>
                     <td className="whitespace-nowrap px-4 py-2.5">{rango(cp)}</td>
                     <td className="whitespace-nowrap px-4 py-2.5">
-                      {cp.control_type === "capa" ? "—" : `${cp.daily_target} ${FREQUENCY_LABEL[cp.frequency ?? "diaria"]}`}
+                      {!conMeta(cp.control_type) ? "—" : `${cp.daily_target} ${FREQUENCY_LABEL[cp.frequency ?? "diaria"]}`}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs">{cp.qr_code}</td>
                     <td className="px-4 py-2.5 text-right">
