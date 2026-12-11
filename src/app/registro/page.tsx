@@ -1,31 +1,27 @@
 // Alta de prueba gratis. La página solo existe si PRUEBA_GRATIS_HABILITADA=true.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { Marca } from "@/components/Marca";
+import { contacto } from "@/lib/contacto";
 import { pruebaDias, pruebaGratisHabilitada } from "@/lib/flags";
 import { RUBROS } from "@/lib/plantillas";
 import { FormularioRegistro } from "./FormularioRegistro";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Probá Delta gratis" };
+export const metadata: Metadata = { title: "Prueba gratis" };
 
 export default function RegistroPage() {
   const habilitada = pruebaGratisHabilitada();
+  const c = contacto();
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-            <ShieldCheck className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-lg font-semibold text-slate-900">Delta</p>
-            <p className="text-xs text-slate-500">Registros de calidad con QR para plantas de alimentos</p>
-          </div>
+        <div className="mb-5">
+          <Marca bajada="Registros de calidad con QR para plantas de alimentos" />
         </div>
         {habilitada ? (
           <>
-            <h1 className="text-base font-semibold text-slate-900">Probá Delta gratis {pruebaDias()} días</h1>
+            <h1 className="text-lg font-semibold text-slate-900">Probá Delta gratis {pruebaDias()} días</h1>
             <p className="mt-1 mb-4 text-sm text-slate-600">
               Creamos tu planta con los puntos de control típicos de tu rubro. Después los ajustás vos.
               No pedimos tarjeta.
@@ -33,11 +29,27 @@ export default function RegistroPage() {
             <FormularioRegistro rubros={RUBROS} />
           </>
         ) : (
-          <p className="text-sm text-slate-600">
-            El alta desde la web todavía no está abierta. Si querés probar Delta, escribinos y te damos de alta.
-          </p>
+          <div className="space-y-3 text-sm text-slate-600">
+            <h1 className="text-lg font-semibold text-slate-900">Estamos sumando plantas de a poco</h1>
+            <p>
+              Por ahora damos de alta cada planta a mano, para dejarla configurada y capacitar al equipo. La instalación
+              es sin cargo para las primeras plantas.
+            </p>
+            {c.href ? (
+              <a
+                href={c.href}
+                rel="noopener noreferrer"
+                target="_blank"
+                className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                {c.whatsapp ? "Escribinos por WhatsApp" : "Escribinos por correo"}
+              </a>
+            ) : (
+              <p>Pronto vas a poder crear tu planta desde acá.</p>
+            )}
+          </div>
         )}
-        <p className="mt-6 text-xs text-slate-500">
+        <p className="mt-6 text-sm text-slate-600">
           ¿Ya tenés usuario?{" "}
           <Link href="/login" className="font-medium text-emerald-700 hover:underline">
             Ingresá

@@ -1,10 +1,25 @@
 // Renueva la sesión de Supabase en cada pedido y exige login para el panel del DT.
 // La carga por QR (/c/...) y sus APIs siguen sin login: se validan con QR firmado + PIN.
 // El link de inspección (/i/...) se valida con su token; el alta de prueba (/registro) es pública.
+// Sin sesión, "/" muestra la página de inicio pública (/inicio); con sesión, el tablero.
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PREFIXES = ["/login", "/c/", "/api/", "/v/", "/i/", "/p/", "/registro", "/sw.js"];
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/c/",
+  "/api/",
+  "/v/",
+  "/i/",
+  "/p/",
+  "/registro",
+  "/sw.js",
+  "/inicio",
+  "/terminos",
+  "/privacidad",
+  "/restablecer",
+  "/manifest.webmanifest",
+];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -30,6 +45,13 @@ export async function middleware(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PREFIXES.some((p) => path.startsWith(p));
+  if (!user && path === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/inicio";
+    const reescrita = NextResponse.rewrite(url, { request });
+    response.cookies.getAll().forEach((c) => reescrita.cookies.set(c));
+    return reescrita;
+  }
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";

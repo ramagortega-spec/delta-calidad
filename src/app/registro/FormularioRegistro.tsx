@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +21,7 @@ export function FormularioRegistro({ rubros }: { rubros: { id: string; nombre: s
     rol: "dt",
     sitio: "",
   });
+  const [acepta, setAcepta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -32,7 +34,7 @@ export function FormularioRegistro({ rubros }: { rubros: { id: string; nombre: s
     const res = await fetch("/api/registro", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(v),
+      body: JSON.stringify({ ...v, acepta }),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => null) : null;
     if (!res?.ok) {
@@ -105,7 +107,27 @@ export function FormularioRegistro({ rubros }: { rubros: { id: string; nombre: s
         <label htmlFor="sitio">Sitio web</label>
         <input id="sitio" tabIndex={-1} autoComplete="off" value={v.sitio} onChange={set("sitio")} />
       </div>
-      {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          required
+          checked={acepta}
+          onChange={(e) => setAcepta(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-emerald-600"
+        />
+        <span>
+          Leí y acepto los{" "}
+          <Link href="/terminos" target="_blank" className="font-medium text-emerald-700 underline">
+            Términos
+          </Link>{" "}
+          y la{" "}
+          <Link href="/privacidad" target="_blank" className="font-medium text-emerald-700 underline">
+            Política de privacidad
+          </Link>
+          .
+        </span>
+      </label>
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button
         type="submit"
         disabled={enviando}
