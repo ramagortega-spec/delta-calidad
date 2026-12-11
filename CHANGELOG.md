@@ -137,3 +137,11 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Encabezados de seguridad (HSTS, nosniff, sin iframes de terceros, cámara solo para el propio sitio).
   - Barra del panel con etiquetas accesibles, acceso a "Mi cuenta" y desplazamiento horizontal en el celular. El atajo "Tablero" de la pantalla del QR solo aparece con sesión iniciada.
   - Sin migraciones.
+
+## 2026-12-11 (problemas de uso diario)
+- **[Claude]** Pedido de Ramiro: "Pensemos problemas que podrían ocurrirle a los usuarios, posibles soluciones y apliquemos las mejores".
+  - Migración `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, probada en Postgres 16 local, incluida la segunda corrida): `pin_attempts.origen`, función `verificar_pin_operario` (bloqueo por teléfono con 5 fallos y por planta con 20, en 15 minutos) y `cambiar_pin_operario` (mismo operario, guarda `pin_changed_at` y `pin_changed_by`). Solo `service_role` las ejecuta.
+  - `src/lib/pin.ts`: verificación compartida por la carga QR, la carga por foto y las firmas de capacitación. Si la migración no está aplicada, usa `verify_operator_pin`.
+  - Ajustes > Operarios: "Cambiar PIN".
+  - Pantalla del operario: reintento con PIN de registros sin señal rechazados, sin "Ver tablero" para operarios, aviso de temperatura sospechosa y mensajes de error más claros.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

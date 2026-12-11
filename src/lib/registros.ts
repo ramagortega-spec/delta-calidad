@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { diaAR } from "@/lib/agenda";
 import { limitesTexto } from "@/lib/recepciones";
 import { programarAvisoDesvio } from "@/lib/avisos";
+import { MENSAJE_PIN_INCORRECTO, mensajeBloqueo, verificarPin } from "@/lib/pin";
 import { BPM, BpmError, esBpm, evaluarBpm, type EvaluacionBpm } from "@/lib/bpm";
 import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, FirmaBpm, MaterialSpec } from "@/lib/types";
 
@@ -24,12 +25,15 @@ export interface Contexto {
   cp: Checkpoint;
   operatorId: string;
   operatorName: string;
+  /** Huella del teléfono que carga (para el bloqueo de PIN por teléfono). */
+  origen?: string;
 }
 
 /** Valida firma del QR, planta, punto de control activo y PIN del operario. */
 export async function autenticar(
   db: SupabaseClient,
-  input: { plantSlug?: unknown; qrCode?: unknown; token?: unknown; pin?: unknown }
+  input: { plantSlug?: unknown; qrCode?: unknown; token?: unknown; pin?: unknown },
+  origen?: string
 ): Promise<Contexto> {
   const plantSlug = clean(input.plantSlug, 100);
   const qrCode = clean(input.qrCode, 100);
@@ -54,22 +58,24 @@ export async function autenticar(
     .eq("qr_code", qrCode)
     .eq("active", true)
     .single();
-  if (!cpData) throw new CargaError("Punto de control no encontrado.", 404);
+  if (!cpData) {
+    throw new CargaError(
+      "Este punto de control fue dado de baja o cambió de código. Avisale al encargado de calidad para que retire o cambie el cartel.",
+      404
+    );
+  }
 
-  const { data: auth, error: authErr } = await db.rpc("verify_operator_pin", {
-    p_plant_id: plant.id,
-    p_pin: pin,
-  });
-  const op = Array.isArray(auth) ? auth[0] : auth;
-  if (authErr || !op) throw new CargaError("No se pudo validar el PIN.", 500);
-  if (op.locked) throw new CargaError("Demasiados intentos fallidos. Esperá 15 minutos.", 429);
-  if (!op.operator_id) throw new CargaError("PIN incorrecto.", 401);
+  const op = await verificarPin(db, plant.id, pin, origen);
+  if (!op) throw new CargaError("No se pudo validar el PIN. Probá de nuevo en un momento.", 500);
+  if (op.locked) throw new CargaError(mensajeBloqueo(op.bloqueo), 429);
+  if (!op.operatorId) throw new CargaError(MENSAJE_PIN_INCORRECTO, 401);
 
   return {
     plant,
     cp: cpData as Checkpoint,
-    operatorId: op.operator_id,
-    operatorName: op.operator_name,
+    operatorId: op.operatorId,
+    operatorName: op.operatorName ?? "",
+    origen,
   };
 }
 
@@ -153,14 +159,13 @@ async function firmasAsistentes(db: SupabaseClient, ctx: Contexto, l: Lectura): 
   const vistos = new Set<string>();
   for (const pin of pins) {
     if (!/^[0-9]{4,6}$/.test(pin)) throw new CargaError("Cada PIN de asistente tiene que tener de 4 a 6 dígitos.");
-    const { data, error } = await db.rpc("verify_operator_pin", { p_plant_id: ctx.plant.id, p_pin: pin });
-    const op = Array.isArray(data) ? data[0] : data;
-    if (error || !op) throw new CargaError("No se pudo validar el PIN de un asistente.", 500);
-    if (op.locked) throw new CargaError("Demasiados intentos fallidos. Esperá 15 minutos.", 429);
-    if (!op.operator_id) throw new CargaError("Uno de los PIN de asistentes es incorrecto. Revisalos.", 401);
-    if (vistos.has(op.operator_id)) continue;
-    vistos.add(op.operator_id);
-    firmas.push({ operator_id: op.operator_id, name: op.operator_name });
+    const op = await verificarPin(db, ctx.plant.id, pin, ctx.origen);
+    if (!op) throw new CargaError("No se pudo validar el PIN de un asistente.", 500);
+    if (op.locked) throw new CargaError(mensajeBloqueo(op.bloqueo), 429);
+    if (!op.operatorId) throw new CargaError("Uno de los PIN de asistentes es incorrecto. Revisalos.", 401);
+    if (vistos.has(op.operatorId)) continue;
+    vistos.add(op.operatorId);
+    firmas.push({ operator_id: op.operatorId, name: op.operatorName ?? "" });
   }
   for (const name of sinPin) firmas.push({ operator_id: null, name });
   return firmas;

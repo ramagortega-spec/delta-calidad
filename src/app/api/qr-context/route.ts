@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     .eq("qr_code", qrCode)
     .eq("active", true)
     .single();
-  if (!cp) return NextResponse.json({ error: "Punto de control QR no encontrado." }, { status: 404 });
+  if (!cp) return NextResponse.json({ error: "Este punto de control fue dado de baja o cambió de código. Avisale al encargado de calidad para que retire o cambie el cartel." }, { status: 404 });
   // Para recepción: productos con especificación (qué COA exige y con qué límites).
   let specs: unknown[] = [];
   if (cp.control_type === "reception") {

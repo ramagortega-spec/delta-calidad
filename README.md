@@ -201,3 +201,11 @@ Migración: `supabase/migrations/20261218_fase_3.sql` (idempotente, va después 
 
 ### Avisos por WhatsApp
 Ya estaban programados (ver "Avisos por correo y WhatsApp"); siguen apagados hasta crear la cuenta en Meta y activar `AVISOS_WHATSAPP_HABILITADOS`.
+
+## Problemas de uso diario resueltos (desde 2026-12-11)
+Migración: `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, va después de `20261218_fase_3.sql`). Sin variables nuevas. El código funciona sin la migración: usa el bloqueo anterior y "Cambiar PIN" avisa que falta aplicarla.
+
+- **Bloqueo de PIN por teléfono**: 5 PIN equivocados en 15 minutos bloquean solo ese teléfono por 15 minutos; la planta entera se bloquea recién con 20 en 15 minutos. Antes, 10 errores de cualquiera frenaban la carga de todos. El navegador genera un id al azar por teléfono; la base guarda solo una huella (SHA-256 recortado del id y la IP), nunca la IP. El mensaje dice qué quedó bloqueado y qué hacer.
+- **Cambiar PIN** (Ajustes > Operarios): si un operario olvida o comparte su PIN, el DT o el dueño le asigna uno nuevo. Sigue siendo el mismo operario, con su historial; queda la fecha y quién lo cambió (`operators.pin_changed_at`, `pin_changed_by`).
+- **Registros sin señal rechazados**: si al subir un registro guardado sin señal el servidor lo rechaza (por ejemplo, PIN equivocado), el operario ingresa su PIN y lo sube de nuevo, con la misma hora del teléfono, sin volver a cargarlo. Lo que pasó más de 72 horas en el teléfono sigue sin poder subirse.
+- **Pantalla del operario**: la pantalla de "Registro guardado" ya no ofrece "Ver tablero" a quien no tiene usuario; aviso de valor sospechoso cuando una temperatura está a más de 10 °C del rango (por ejemplo, 45 en vez de 4,5); mensajes claros para PIN incorrecto, bloqueo y cartel de un punto dado de baja.

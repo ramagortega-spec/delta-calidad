@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { origenPin } from "@/lib/pin";
 import { autenticar, CargaError } from "@/lib/registros";
 import { extraerPlanilla, ExtraccionError, MODELO_EXTRACCION, type MediaType } from "@/lib/extraccion-planilla";
 
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
       qrCode: form.get("qrCode"),
       token: form.get("token"),
       pin: form.get("pin"),
-    });
+    }, origenPin(req, form.get("dispositivo")));
     if (ctx.cp.control_type === "reception") {
       throw new CargaError("La recepción de materias primas se carga desde el formulario, no por foto.");
     }

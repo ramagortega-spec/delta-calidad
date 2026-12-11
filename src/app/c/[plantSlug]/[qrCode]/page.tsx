@@ -19,7 +19,16 @@ import { limitesTexto } from "@/lib/recepciones";
 import { BPM, esBpm } from "@/lib/bpm";
 import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
 import { comprimirCoa } from "@/lib/comprimir-coa";
-import { descartar, encolar, esErrorDeRed, leerCola, subirCola, type Pendiente } from "@/lib/cola-sin-conexion";
+import {
+  descartar,
+  encolar,
+  esErrorDeRed,
+  idDispositivo,
+  leerCola,
+  reintentarConPin,
+  subirCola,
+  type Pendiente,
+} from "@/lib/cola-sin-conexion";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 
@@ -104,6 +113,8 @@ export default function OperatorQrPage() {
   // Carga sin conexión
   const [cola, setCola] = useState<Pendiente[]>([]);
   const [guardadoSinSenal, setGuardadoSinSenal] = useState(false);
+  // PIN para reintentar un registro guardado sin señal que el servidor rechazó (por ejemplo, PIN equivocado).
+  const [pinReintento, setPinReintento] = useState<Record<string, string>>({});
 
   // El atajo "Tablero" solo tiene sentido para el DT que entró desde el panel; el operario no tiene usuario.
   const [conSesion, setConSesion] = useState(false);
@@ -182,6 +193,13 @@ export default function OperatorQrPage() {
     !Number.isNaN(parsedTemp) &&
     ((checkpoint.min_temp !== null && parsedTemp < checkpoint.min_temp) ||
       (checkpoint.max_temp !== null && parsedTemp > checkpoint.max_temp));
+  // Valor muy lejos del rango (más de 10 °C): probablemente un error de tipeo (45 en vez de 4,5).
+  const cpMin = checkpoint?.min_temp ?? null;
+  const cpMax = checkpoint?.max_temp ?? null;
+  const tempSospechosa =
+    isTempOutOfRange &&
+    parsedTemp !== null &&
+    ((cpMin !== null && parsedTemp < cpMin - 10) || (cpMax !== null && parsedTemp > cpMax + 10));
 
   const spec = specs.find((s) => s.id === specId) ?? null;
   const coaChecks = (spec?.parameters ?? []).map((p, i) => {
@@ -340,6 +358,7 @@ export default function OperatorQrPage() {
         bpm: esBpm(checkpoint.control_type) ? bpmVals : undefined,
         asistentesPins: asistentesPins.filter((p) => p.trim()),
         asistentesSinPin,
+        dispositivo: idDispositivo(),
         envioId: crypto.randomUUID(),
       };
       let body: BodyInit;
@@ -441,7 +460,7 @@ export default function OperatorQrPage() {
           </p>
           <p className="mt-2 text-xs text-slate-500">
             {guardadoSinSenal
-              ? "No hay señal. Se sube solo cuando vuelva; no cierres el navegador hasta que se suba. Tu PIN se verifica al subir."
+              ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Delta en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
               : "Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF."}
           </p>
           <div className="mt-6 flex flex-col gap-2">
@@ -476,12 +495,14 @@ export default function OperatorQrPage() {
             >
               Cargar otro registro
             </button>
-            <Link
-              href="/"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Ver tablero de planta
-            </Link>
+            {conSesion && (
+              <Link
+                href="/"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Ver tablero de planta
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -582,23 +603,60 @@ export default function OperatorQrPage() {
             )}
             {cola
               .filter((p) => p.error)
-              .map((p) => (
-                <div key={p.envioId} className="flex items-start justify-between gap-2 border-t border-amber-200 pt-2">
-                  <span>
-                    No se subió {p.etiqueta} ({new Date(p.horaTelefono).toLocaleString("es-AR")}): {p.error} Cargalo de nuevo.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      descartar(p.envioId);
-                      setCola(leerCola());
-                    }}
-                    className="shrink-0 rounded-lg border border-amber-300 px-2 py-1 text-xs"
-                  >
-                    Quitar
-                  </button>
-                </div>
-              ))}
+              .map((p) => {
+                const reintentable = p.codigo !== 410;
+                const pinR = pinReintento[p.envioId] ?? "";
+                return (
+                  <div key={p.envioId} className="space-y-2 border-t border-amber-200 pt-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span>
+                        No se subió {p.etiqueta} ({new Date(p.horaTelefono).toLocaleString("es-AR")}): {p.error}
+                        {reintentable ? " Ingresá tu PIN para subirlo de nuevo sin volver a cargarlo." : " Cargalo de nuevo."}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          descartar(p.envioId);
+                          setCola(leerCola());
+                        }}
+                        className="shrink-0 rounded-lg border border-amber-300 px-2 py-1 text-xs"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                    {reintentable && (
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          maxLength={6}
+                          placeholder="Tu PIN"
+                          aria-label={`PIN para subir ${p.etiqueta}`}
+                          value={pinR}
+                          onChange={(e) =>
+                            setPinReintento((m) => ({ ...m, [p.envioId]: e.target.value.replace(/[^0-9]/g, "") }))
+                          }
+                          className="w-28 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-center text-sm tracking-[0.3em]"
+                        />
+                        <button
+                          type="button"
+                          disabled={!/^[0-9]{4,6}$/.test(pinR)}
+                          onClick={() => {
+                            reintentarConPin(p.envioId, pinR);
+                            setPinReintento((m) => ({ ...m, [p.envioId]: "" }));
+                            setCola(leerCola());
+                            subirCola().finally(() => setCola(leerCola()));
+                          }}
+                          className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Subir de nuevo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         )}
 
@@ -635,6 +693,12 @@ export default function OperatorQrPage() {
                       Fuera de rango ({checkpoint.min_temp} a {checkpoint.max_temp} °C). Indicá
                       acción correctiva inmediata.
                     </div>
+                  )}
+                  {tempSospechosa && (
+                    <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs font-semibold text-amber-800">
+                      Revisá el número: {parsedTemp} °C está muy lejos del rango. Si te equivocaste al escribirlo (por
+                      ejemplo, 45 en vez de 4,5), corregilo antes de confirmar.
+                    </p>
                   )}
                 </div>
 
@@ -1094,7 +1158,8 @@ export default function OperatorQrPage() {
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center text-lg tracking-[0.5em]"
               />
               <p className="mt-1 text-xs text-slate-500">
-                Tu firma en el registro. Si no tenés PIN, pedíselo al encargado de calidad.
+                Tu firma en el registro. Si no tenés PIN o no lo recordás, pedile al encargado de calidad que te
+                asigne uno nuevo: tus registros anteriores no cambian.
               </p>
             </div>
 
