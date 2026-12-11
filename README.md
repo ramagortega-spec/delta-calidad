@@ -16,7 +16,10 @@ Toda la documentación de producto, modelo de negocio, alcance del MVP y guiones
 - `/` — Tablero del DT / Dueño con KPIs, semáforo diario por equipo/sector, historial, enmiendas y gestión de CAPAs. Requiere login; un DT con varias plantas elige la planta en la barra superior.
 - `/c/[plantSlug]/[qrCode]` — Vista mobile-first para operarios al escanear el QR (Temperaturas con alerta + CAPA automática, POES con checklist táctil, y reporte directo de CAPA).
 - `/qr` — Generador de carteles QR imprimibles por equipo/sector (requiere login).
-- `/auditoria` — Paquete de Auditoría formal por rango de fechas, exportable a PDF en 1 clic (requiere login; muestra enmiendas).
+- `/auditoria` — Carpeta de inspección por rango de fechas, ordenada por requisito legal, exportable a PDF y a Excel (CSV). "Emitir carpeta verificable" le agrega un QR (requiere login; muestra enmiendas).
+- `/informe` — Informe mensual del DT: cumplimiento, desvíos, recepciones, CAPAs y bitácora del DT. Se emite firmado con QR de verificación.
+- `/pendientes` — Qué falta cargar en el período en curso (día, semana o mes) en todas las plantas del usuario.
+- `/v/[id]` — Verificación pública de un documento emitido (la abre quien escanea el QR del PDF).
 
 ## Correr localmente
 ```powershell
@@ -55,3 +58,18 @@ Para activarla:
 
 ### Enmiendas
 Desde el tablero, en cada registro de temperatura o POES, "Enmendar" crea un registro nuevo que apunta al original, con motivo obligatorio y la firma del usuario. El original no se modifica. El tablero y el PDF muestran el valor vigente, el original, quién enmendó, cuándo y por qué.
+
+## Fase A: recepción, agenda, informe del DT y documentos verificables (desde 2026-12-11)
+1. Aplicar `supabase/migrations/20261212_fase_a.sql` (después de las tres anteriores). Es idempotente.
+2. Desplegar.
+3. Configurar puntos de control (SQL editor):
+   - Frecuencia de un punto (meta por período en `daily_target`):
+     `update public.checkpoints set frequency = 'semanal', daily_target = 1 where qr_code = 'POES-DEP';`
+   - Punto de recepción (con rango de temperatura si recibe refrigerados; sin rango, la temperatura es opcional):
+     `insert into public.checkpoints (plant_id, qr_code, name, control_type, min_temp, max_temp, daily_target, active) select id, 'REC-FRIO', 'Recepción de refrigerados', 'reception', 0, 7, 1, true from public.plants where slug = 'slug-de-planta';`
+     (si `checklist_items` es obligatorio en tu esquema, agregá `'[]'`.)
+   - Imprimir el cartel nuevo desde `/qr`.
+4. Planta de demo (opcional, para mostrar a clientes): correr `supabase/seed/demo_planta.sql` una sola vez y seguir las instrucciones del encabezado (dar acceso con `add_plant_member` y crear un operario de demo con `create_operator`).
+
+### Cómo funciona la verificación
+Al emitir un informe o una carpeta, el servidor junta los registros del período que existían en ese instante, calcula un SHA-256 de su contenido (sin el estado de las CAPAs, que cambia) y lo guarda en `issued_documents`. El QR del PDF lleva a `/v/<id>`, que vuelve a juntar lo mismo con el mismo corte y compara. Como los registros son append-only con hora del servidor, el hash solo cambia si alguien altera la base por fuera de Delta.

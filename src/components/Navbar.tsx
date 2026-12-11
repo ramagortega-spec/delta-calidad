@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, FileText, LogOut, QrCode, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, FileSignature, FileText, ListTodo, LogOut, QrCode, ShieldCheck } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 
 export function Navbar() {
@@ -11,8 +11,10 @@ export function Navbar() {
 
   const links = [
     { href: "/", label: "Tablero", icon: ClipboardCheck },
-    { href: "/qr", label: "Carteles QR", icon: QrCode },
-    { href: "/auditoria", label: "Auditoría PDF", icon: FileText },
+    { href: "/pendientes", label: "Qué falta", icon: ListTodo },
+    { href: "/informe", label: "Informe DT", icon: FileSignature },
+    { href: "/auditoria", label: "Carpeta", icon: FileText },
+    { href: "/qr", label: "QR", icon: QrCode },
   ];
 
   return (
@@ -61,7 +63,7 @@ export function Navbar() {
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                <span className="hidden sm:inline">{label}</span>
+                <span className="hidden md:inline">{label}</span>
               </Link>
             );
           })}
