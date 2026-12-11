@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Building2, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
+import { Avisos } from "@/components/Avisos";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, ordenPuntos } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/agenda";
@@ -785,6 +786,8 @@ export default function ConfiguracionPage() {
             Quitar el acceso no borra lo que esa persona firmó. Un DT con varias plantas usa el mismo usuario en todas.
           </p>
         </section>
+
+        {plant && <Avisos plantId={plant.id} canWrite={canWrite} />}
       </main>
     </div>
   );
