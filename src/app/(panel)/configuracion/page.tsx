@@ -3,6 +3,7 @@
 // Ajustes de la planta: puntos de control y operarios, sin tocar SQL.
 // El tipo de control y el código del QR quedan fijos al crear el punto (los registros y los
 // carteles dependen de ellos). Nada se borra: se desactiva.
+import { CopiasSemanales } from "@/components/CopiasSemanales";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Building2, Download, KeyRound, MapPin, Plus, Trash2, UserRound, Users } from "lucide-react";
@@ -36,6 +37,7 @@ interface Operario {
   name: string;
   active: boolean;
   created_at: string;
+  pin_changed_at?: string | null;
 }
 
 const rango = (cp: Checkpoint) => {
@@ -152,6 +154,28 @@ export default function ConfiguracionPage() {
     cargar();
   };
 
+  const reemplazarCartel = async (cp: Checkpoint) => {
+    if (!plant) return;
+    const ok = window.confirm(
+      `¿Reemplazar el cartel de "${cp.name}"? El cartel impreso actual deja de servir y vas a tener que imprimir y pegar el nuevo. Los demás carteles siguen igual y los registros no se tocan.`
+    );
+    if (!ok) return;
+    setError(null);
+    setAviso(null);
+    const r = await fetch("/api/configuracion/puntos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, id: cp.id, accion: "nuevo_qr" }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo reemplazar el cartel");
+      return;
+    }
+    setAviso(`Cartel de "${cp.name}" reemplazado. Imprimí el nuevo desde QR (código ${j.qr_code}) y retirá el viejo.`);
+    cargar();
+  };
+
   const crearOperario = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plant) return;
@@ -176,6 +200,30 @@ export default function ConfiguracionPage() {
   };
 
   const [aDesactivar, setADesactivar] = useState<string | null>(null);
+  // Cambio de PIN: id del operario que se está editando y el PIN nuevo.
+  const [cambiandoPin, setCambiandoPin] = useState<string | null>(null);
+  const [pinNuevo, setPinNuevo] = useState("");
+
+  const cambiarPin = async (op: Operario) => {
+    if (!plant) return;
+    setSaving(true);
+    setError(null);
+    const r = await fetch("/api/configuracion/operarios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plantId: plant.id, id: op.id, pin: pinNuevo, accion: "cambiar_pin" }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setSaving(false);
+    if (!r.ok) {
+      setError(j.error ?? "No se pudo cambiar el PIN");
+      return;
+    }
+    setAviso(`${op.name} ya puede firmar con su PIN nuevo. Sus registros anteriores no cambian.`);
+    setCambiandoPin(null);
+    setPinNuevo("");
+    cargar();
+  };
 
   const desactivarOperario = async (op: Operario) => {
     if (!plant) return;
@@ -543,15 +591,25 @@ export default function ConfiguracionPage() {
                     <td className="px-4 py-2.5 font-mono text-xs">{cp.qr_code}</td>
                     <td className="px-4 py-2.5 text-right">
                       {canWrite && (
-                        <button
-                          onClick={() => {
-                            setAviso(null);
-                            editar(cp);
-                          }}
-                          className="text-xs font-semibold text-emerald-700 hover:underline"
-                        >
-                          Editar
-                        </button>
+                        <span className="inline-flex flex-col items-end gap-1">
+                          <button
+                            onClick={() => {
+                              setAviso(null);
+                              editar(cp);
+                            }}
+                            className="text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            Editar
+                          </button>
+                          {cp.active && (
+                            <button
+                              onClick={() => reemplazarCartel(cp)}
+                              className="whitespace-nowrap text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline"
+                            >
+                              Reemplazar cartel
+                            </button>
+                          )}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -571,7 +629,8 @@ export default function ConfiguracionPage() {
             <Link href="/qr" className="font-semibold text-emerald-700 hover:underline">
               QR
             </Link>
-            . Cambiar el nombre o el rango no obliga a reimprimir.
+            . Cambiar el nombre o el rango no obliga a reimprimir. Si un cartel se perdió o alguien se lo llevó, usá
+            &quot;Reemplazar cartel&quot;: el viejo deja de servir y los demás siguen igual.
           </p>
         </section>
 
@@ -624,7 +683,7 @@ export default function ConfiguracionPage() {
               <p className="flex items-start gap-1.5 text-xs text-slate-500 sm:col-span-3">
                 <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 El PIN es la firma del operario: que lo elija él y no lo comparta. Delta guarda solo una huella cifrada, nadie
-                puede verlo después. Si lo olvida, desactivalo y creale uno nuevo.
+                puede verlo después. Si lo olvida, usá "Cambiar PIN": sigue siendo el mismo operario.
               </p>
             </form>
           )}
@@ -644,12 +703,65 @@ export default function ConfiguracionPage() {
                   <tr key={op.id} className={op.active ? "" : "text-slate-400"}>
                     <td className="px-4 py-2.5 font-medium">{op.name}</td>
                     <td className="px-4 py-2.5 text-xs">{formatDateAR(op.created_at)}</td>
-                    <td className="px-4 py-2.5 text-xs">{op.active ? "Puede firmar" : "Desactivado"}</td>
+                    <td className="px-4 py-2.5 text-xs">
+                      {op.active ? "Puede firmar" : "Desactivado"}
+                      {op.pin_changed_at && (
+                        <span className="block text-slate-400">PIN cambiado el {formatDateAR(op.pin_changed_at)}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-2.5 text-right">
-                      {canWrite && op.active && aDesactivar !== op.id && (
-                        <button onClick={() => setADesactivar(op.id)} className="text-xs font-semibold text-slate-600 hover:text-red-700 hover:underline">
-                          Desactivar
-                        </button>
+                      {cambiandoPin === op.id && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            cambiarPin(op);
+                          }}
+                          className="inline-flex flex-wrap items-center justify-end gap-2 text-xs"
+                        >
+                          <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            autoComplete="new-password"
+                            maxLength={6}
+                            placeholder="PIN nuevo"
+                            aria-label={`PIN nuevo para ${op.name}`}
+                            value={pinNuevo}
+                            onChange={(e) => setPinNuevo(e.target.value.replace(/[^0-9]/g, ""))}
+                            className="w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-center tracking-[0.3em]"
+                          />
+                          <button disabled={saving} className="font-semibold text-emerald-700 hover:underline disabled:opacity-50">
+                            Guardar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCambiandoPin(null);
+                              setPinNuevo("");
+                            }}
+                            className="text-slate-500 hover:underline"
+                          >
+                            Cancelar
+                          </button>
+                        </form>
+                      )}
+                      {canWrite && op.active && aDesactivar !== op.id && cambiandoPin !== op.id && (
+                        <span className="inline-flex items-center gap-3">
+                          <button
+                            onClick={() => {
+                              setAviso(null);
+                              setADesactivar(null);
+                              setPinNuevo("");
+                              setCambiandoPin(op.id);
+                            }}
+                            className="text-xs font-semibold text-slate-600 hover:text-emerald-700 hover:underline"
+                          >
+                            Cambiar PIN
+                          </button>
+                          <button onClick={() => setADesactivar(op.id)} className="text-xs font-semibold text-slate-600 hover:text-red-700 hover:underline">
+                            Desactivar
+                          </button>
+                        </span>
                       )}
                       {aDesactivar === op.id && (
                         <span className="inline-flex items-center gap-2 text-xs">
@@ -676,8 +788,8 @@ export default function ConfiguracionPage() {
             </table>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Desactivar a alguien no borra sus registros: siguen firmados con su nombre. Si vuelve a la planta, creale
-            un alta nueva con otro PIN.
+            Si alguien olvidó o compartió su PIN, usá &quot;Cambiar PIN&quot;. Desactivá solo a quien deja la planta: sus
+            registros siguen firmados con su nombre. Si vuelve, creale un alta nueva con otro PIN.
           </p>
         </section>
 
@@ -816,6 +928,7 @@ export default function ConfiguracionPage() {
             >
               <Download className="h-4 w-4" /> Descargar exportación
             </a>
+            <CopiasSemanales plantId={plant.id} />
           </section>
         )}
       </main>

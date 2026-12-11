@@ -137,3 +137,21 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Encabezados de seguridad (HSTS, nosniff, sin iframes de terceros, cámara solo para el propio sitio).
   - Barra del panel con etiquetas accesibles, acceso a "Mi cuenta" y desplazamiento horizontal en el celular. El atajo "Tablero" de la pantalla del QR solo aparece con sesión iniciada.
   - Sin migraciones.
+
+## 2026-12-11 (problemas de uso diario)
+- **[Claude]** Pedido de Ramiro: "Pensemos problemas que podrían ocurrirle a los usuarios, posibles soluciones y apliquemos las mejores".
+  - Migración `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, probada en Postgres 16 local, incluida la segunda corrida): `pin_attempts.origen`, función `verificar_pin_operario` (bloqueo por teléfono con 5 fallos y por planta con 20, en 15 minutos) y `cambiar_pin_operario` (mismo operario, guarda `pin_changed_at` y `pin_changed_by`). Solo `service_role` las ejecuta.
+  - `src/lib/pin.ts`: verificación compartida por la carga QR, la carga por foto y las firmas de capacitación. Si la migración no está aplicada, usa `verify_operator_pin`.
+  - Ajustes > Operarios: "Cambiar PIN".
+  - Pantalla del operario: reintento con PIN de registros sin señal rechazados, sin "Ver tablero" para operarios, aviso de temperatura sospechosa y mensajes de error más claros.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (mejora continua)
+- **[Claude]** Segunda tanda de mejoras de uso diario (depende de la tanda "problemas de uso diario"):
+  - Migración `supabase/migrations/20261220_mejoras_continuas.sql` (idempotente): tabla `record_corrections` (correcciones y anulaciones de recepciones y BPM, solo agregar, hora del servidor, valida que el registro sea de la misma planta), tipo de aviso `capas_vencidas`, `checkpoints.qr_anteriores`, tabla `colas_telefonos` y bucket privado `respaldos`. Probada dos veces seguidas en Postgres 16 local.
+  - Corregir o anular recepciones y registros BPM con motivo y firma; el tablero, la carpeta, el CSV, el enlace del inspector, "Qué falta" y los documentos usan el valor vigente. Hash de documentos versión 4.
+  - Aviso de CAPAs vencidas en el cron diario (al día siguiente del vencimiento y los lunes); WhatsApp con `WHATSAPP_PLANTILLA_CAPAS`.
+  - "Reemplazar cartel" en Ajustes > Puntos: código nuevo, el viejo responde 410 con un mensaje claro.
+  - Tarjeta de registros pendientes en los teléfonos (`POST /api/cola-estado`, guarda una huella del teléfono, no el id); reintento cada minuto y al volver a la pantalla.
+  - Copia semanal automática (`RESPALDO_SEMANAL=true`), lista y descarga en Ajustes (`GET /api/respaldos`). La exportación pasa a `src/lib/exportar.ts`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

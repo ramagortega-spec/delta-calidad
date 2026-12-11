@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import type { CapaSeverity, Checkpoint } from "@/lib/types";
+import { idDispositivo } from "@/lib/cola-sin-conexion";
 
 type Confianza = "alta" | "media" | "baja";
 
@@ -203,6 +204,7 @@ export default function CargaPorFotoPage() {
       fd.append("qrCode", params.qrCode);
       fd.append("token", qrToken ?? "");
       fd.append("pin", pin);
+      fd.append("dispositivo", idDispositivo());
       fd.append("image", await comprimir(file), "planilla.jpg");
       const res = await fetch("/api/planillas/extraer", { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as { error?: string; importId?: string; extraccion?: Extraccion };
@@ -254,7 +256,7 @@ export default function CargaPorFotoPage() {
       const res = await fetch("/api/planillas/confirmar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken, pin, importId, rows }),
+        body: JSON.stringify({ plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken, pin, dispositivo: idDispositivo(), importId, rows }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;

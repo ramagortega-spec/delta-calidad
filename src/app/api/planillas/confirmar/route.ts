@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { origenPin } from "@/lib/pin";
 import {
   autenticar,
   CargaError,
@@ -31,6 +32,7 @@ interface Body {
   qrCode?: string;
   token?: string;
   pin?: string;
+  dispositivo?: string;
   importId?: string;
   rows?: Fila[];
 }
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
 
   try {
     const db = getSupabaseAdmin();
-    const ctx = await autenticar(db, body);
+    const ctx = await autenticar(db, body, origenPin(req, body.dispositivo));
 
     const importId = clean(body.importId, 40);
     if (!/^[0-9a-f-]{36}$/i.test(importId)) throw new CargaError("Foto no encontrada.", 404);

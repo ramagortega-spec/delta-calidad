@@ -201,3 +201,20 @@ Migración: `supabase/migrations/20261218_fase_3.sql` (idempotente, va después 
 
 ### Avisos por WhatsApp
 Ya estaban programados (ver "Avisos por correo y WhatsApp"); siguen apagados hasta crear la cuenta en Meta y activar `AVISOS_WHATSAPP_HABILITADOS`.
+
+## Problemas de uso diario resueltos (desde 2026-12-11)
+Migración: `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, va después de `20261218_fase_3.sql`). Sin variables nuevas. El código funciona sin la migración: usa el bloqueo anterior y "Cambiar PIN" avisa que falta aplicarla.
+
+- **Bloqueo de PIN por teléfono**: 5 PIN equivocados en 15 minutos bloquean solo ese teléfono por 15 minutos; la planta entera se bloquea recién con 20 en 15 minutos. Antes, 10 errores de cualquiera frenaban la carga de todos. El navegador genera un id al azar por teléfono; la base guarda solo una huella (SHA-256 recortado del id y la IP), nunca la IP. El mensaje dice qué quedó bloqueado y qué hacer.
+- **Cambiar PIN** (Ajustes > Operarios): si un operario olvida o comparte su PIN, el DT o el dueño le asigna uno nuevo. Sigue siendo el mismo operario, con su historial; queda la fecha y quién lo cambió (`operators.pin_changed_at`, `pin_changed_by`).
+- **Registros sin señal rechazados**: si al subir un registro guardado sin señal el servidor lo rechaza (por ejemplo, PIN equivocado), el operario ingresa su PIN y lo sube de nuevo, con la misma hora del teléfono, sin volver a cargarlo. Lo que pasó más de 72 horas en el teléfono sigue sin poder subirse.
+- **Pantalla del operario**: la pantalla de "Registro guardado" ya no ofrece "Ver tablero" a quien no tiene usuario; aviso de valor sospechoso cuando una temperatura está a más de 10 °C del rango (por ejemplo, 45 en vez de 4,5); mensajes claros para PIN incorrecto, bloqueo y cartel de un punto dado de baja.
+
+## Mejora continua (desde 2026-12-11)
+Migración: `supabase/migrations/20261220_mejoras_continuas.sql` (idempotente, va después de `20261219_pin_por_telefono.sql`). Sin la migración todo sigue andando: lo nuevo no aparece o avisa que falta aplicarla.
+
+- **Corregir o anular recepciones y registros BPM**: botón "Corregir" en el tablero (DT o dueño). Se corrigen los datos (lote, vencimiento, cantidad, temperatura, decisión) o se anula el registro cargado por error, siempre con motivo y firma. El original no se toca: la corrección queda aparte (tabla `record_corrections`, solo agregar) y la carpeta, el CSV, el enlace del inspector y los documentos emitidos muestran el valor vigente con quién lo cambió, cuándo y por qué. Lo anulado no cuenta en el informe ni en "Qué falta". Los documentos nuevos usan la versión 4 del hash (incluye las correcciones); los emitidos antes se siguen verificando con su versión.
+- **Aviso de CAPAs vencidas**: el cron diario avisa el día siguiente al vencimiento y después cada lunes. Quien recibe el recordatorio diario ve todas las vencidas; quien recibe desvíos, solo las que tiene a su nombre. Por WhatsApp necesita una plantilla aprobada en Meta y `WHATSAPP_PLANTILLA_CAPAS` (dos parámetros: planta y lista); sin ella sale solo por correo.
+- **Reemplazar un cartel QR** (Ajustes > Puntos de control): para un cartel perdido o robado. El punto recibe un código nuevo y el cartel viejo deja de servir; quien lo escanea ve que el cartel fue reemplazado. El historial del punto no cambia. Los registros sin señal hechos con el cartel viejo quedan rechazados en ese teléfono.
+- **Registros pendientes en los teléfonos**: cada teléfono avisa cuántos registros tiene guardados sin señal (o rechazados) y desde cuándo. El tablero los muestra por teléfono y se pone en ámbar si hay rechazados o algo con más de 48 horas (a las 72 ya no se acepta). Un teléfono sin señal no puede avisar: la tarjeta dice cuándo informó por última vez. Los teléfonos reintentan subir cada minuto y al volver a la pantalla.
+- **Copia semanal automática** (`RESPALDO_SEMANAL=true`): los domingos el cron guarda la exportación completa de cada planta en el bucket privado `respaldos` y deja las últimas 12. Se descargan desde Ajustes, debajo de "Exportar todo". Es aparte del respaldo propio de Supabase.
