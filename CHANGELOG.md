@@ -82,3 +82,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Mi contraseña** (`/cuenta`): cambio de contraseña (mínimo 10 caracteres). Quien entra con clave temporal ve un aviso en todas las pantallas hasta cambiarla.
   - Probado con Playwright contra el Supabase simulado: edición de RNE, alta de usuario nuevo, alta de usuario existente, quitar acceso, aviso y cambio de contraseña.
 - **[Claude]** Gestión de desvíos (CAPAs) en el tablero: "Gestionar" edita responsable, fecha límite, severidad, causa raíz y acción correctiva, y cambia el estado. Para cerrar se exigen causa raíz y acción correctiva (también en `POST /api/capas/[id]/estado`). Cada cierre deja una entrada en la bitácora del DT (append-only). Las vencidas se marcan en rojo y las abiertas van primero. La carpeta y el CSV muestran causa raíz y fecha de cierre. `POST /api/capas/[id]`.
+
+## 2026-12-11 (avisos por WhatsApp)
+- **[Claude]** Pedido de Ramiro: "Empezá por los avisos". Primer paso de la Fase 2 (WhatsApp), apagado por defecto (`AVISOS_WHATSAPP_HABILITADOS`).
+  - Migración `supabase/migrations/20261214_avisos_whatsapp.sql` (idempotente): `avisos_destinatarios` (nombre, número, desvíos con severidad mínima, recordatorio) y `avisos_whatsapp` (cola y registro de cada mensaje, clave única por tipo, referencia y destinatario). Lectura para miembros de la planta; escritura solo con service role. Probada en Postgres 16 local.
+  - `src/lib/whatsapp.ts`: envío de plantillas por la Cloud API (`POST /{version}/{phone-number-id}/messages`), limpieza de parámetros y normalización de números.
+  - `src/lib/avisos.ts`: aviso de desvío al abrirse cualquier CAPA (los 4 casos de `guardarLectura`), enviado con `after()` para no demorar al operario; tope de 20 por hora por planta; recordatorio diario de lo que falta cargar; reintentos.
+  - `GET /api/cron/avisos` con `CRON_SECRET` y `vercel.json` (todos los días a las 16:00 de Argentina).
+  - Ajustes > **Avisos por WhatsApp**: alta, edición y baja de destinatarios, botón Probar y últimos avisos. `GET/POST /api/configuracion/avisos` (rol DT o dueño para escribir).
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro, la cuenta de Meta y las dos plantillas aprobadas (ver README).

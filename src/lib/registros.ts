@@ -6,6 +6,7 @@ import { verifyQr } from "@/lib/qr-token";
 import { createHash, randomUUID } from "node:crypto";
 import { diaAR } from "@/lib/agenda";
 import { limitesTexto } from "@/lib/recepciones";
+import { programarAvisoDesvio } from "@/lib/avisos";
 import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, MaterialSpec } from "@/lib/types";
 
 export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
@@ -244,7 +245,7 @@ export async function guardarLectura(
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
     if (out && autoCapa) {
-      const { error: capaErr } = await db.from("capas").insert({
+      const { data: capaRow, error: capaErr } = await db.from("capas").insert({
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "temperature_alert",
@@ -258,8 +259,9 @@ export async function guardarLectura(
         reported_by: operatorName,
         reported_by_operator_id: operatorId,
         ...capaExtra,
-      });
+      }).select("id").single();
       capaCreated = !capaErr;
+      if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
     return { outOfRange: out, capaCreated };
   }
@@ -285,7 +287,7 @@ export async function guardarLectura(
     let capaCreated = false;
     if (!allPassed && autoCapa) {
       const failed = items.filter((i) => !i.ok).map((i) => i.item).join("; ");
-      const { error: capaErr } = await db.from("capas").insert({
+      const { data: capaRow, error: capaErr } = await db.from("capas").insert({
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "poes_alert",
@@ -298,8 +300,9 @@ export async function guardarLectura(
         reported_by: operatorName,
         reported_by_operator_id: operatorId,
         ...capaExtra,
-      });
+      }).select("id").single();
       capaCreated = !capaErr;
+      if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
     return { outOfRange: !allPassed, capaCreated };
   }
@@ -400,7 +403,7 @@ export async function guardarLectura(
     const conObs = !accepted || fallas.length > 0;
     let capaCreated = false;
     if (conObs && autoCapa) {
-      const { error: capaErr } = await db.from("capas").insert({
+      const { data: capaRow, error: capaErr } = await db.from("capas").insert({
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "reception_alert",
@@ -419,15 +422,16 @@ export async function guardarLectura(
         status: "abierta",
         reported_by: operatorName,
         reported_by_operator_id: operatorId,
-      });
+      }).select("id").single();
       capaCreated = !capaErr;
+      if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
     return { outOfRange: conObs, capaCreated };
   }
 
   // Reporte de desvío / CAPA
   const severity = SEVERITIES.includes(l.capaSeverity as CapaSeverity) ? (l.capaSeverity as CapaSeverity) : "media";
-  const { error } = await db.from("capas").insert({
+  const { data: capaManual, error } = await db.from("capas").insert({
     plant_id: plant.id,
     checkpoint_id: cp.id,
     source: "manual",
@@ -440,8 +444,9 @@ export async function guardarLectura(
     reported_by: origen.paperOperatorName ? `${origen.paperOperatorName} (planilla) / ${operatorName}` : operatorName,
     reported_by_operator_id: operatorId,
     ...capaExtra,
-  });
+  }).select("id").single();
   if (error) throw new CargaError("No se pudo guardar el desvío.", 500);
+  programarAvisoDesvio(capaManual?.id);
   return { outOfRange: false, capaCreated: true };
 }
 

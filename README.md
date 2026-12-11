@@ -83,3 +83,37 @@ Los documentos emitidos desde ahora usan el hash versión 2, que incluye el COA 
 
 ### Cómo funciona la verificación
 Al emitir un informe o una carpeta, el servidor junta los registros del período que existían en ese instante, calcula un SHA-256 de su contenido (sin el estado de las CAPAs, que cambia) y lo guarda en `issued_documents`. El QR del PDF lleva a `/v/<id>`, que vuelve a juntar lo mismo con el mismo corte y compara. Como los registros son append-only con hora del servidor, el hash solo cambia si alguien altera la base por fuera de Delta.
+
+## Avisos por WhatsApp (desde 2026-12-11)
+Delta avisa por WhatsApp al DT, al dueño o al encargado cuando se abre un desvío (fuera de rango, POES no conforme, recepción con observaciones o reporte manual) y, una vez por día, qué falta cargar. **Apagado por defecto**: sin `AVISOS_WHATSAPP_HABILITADOS=true` no se encola ni se envía nada.
+
+Usa la WhatsApp Business Cloud API de Meta, sin intermediarios. Meta cobra cada plantilla entregada (en Argentina, unos USD 0,026 por mensaje de categoría utility, tarifa vigente desde el 1/10/2026).
+
+### Lo que hay que crear en Meta (una sola vez)
+1. Una cuenta de Meta (Facebook o cuenta administrada) y el registro de desarrollador en developers.facebook.com.
+2. Una app nueva con el caso de uso WhatsApp, dentro de un portafolio comercial (Business Manager) de Delta.
+3. Un número propio para Delta que **no** esté usado en la app de WhatsApp (o borrar esa cuenta antes). Mientras tanto sirve el número de prueba que Meta crea en la app.
+4. Un método de pago en la cuenta de WhatsApp de Meta.
+5. Un usuario del sistema en el portafolio, con permisos `whatsapp_business_messaging` y `whatsapp_business_management` sobre la app, y un token permanente.
+6. Verificar la empresa en el portafolio cuando haya clientes reales (sin verificar hay límites de números y mensajes).
+7. Crear y esperar la aprobación de estas dos plantillas, categoría **Utility**, idioma **Español (ARG)** (`es_AR`):
+   - `delta_desvio`
+     > Delta: hay un desvío nuevo en {{1}}, de severidad {{2}}. Detalle: {{3}}. Podés verlo y gestionarlo en el tablero de Delta.
+
+     Ejemplos para Meta: `Pastas La Demo`, `alta`, `Temperatura fuera de rango en Cámara 1 (9.2 °C)`.
+   - `delta_recordatorio`
+     > Delta: en {{1}} todavía falta cargar {{2}}. Los operarios pueden cargarlo desde el QR de cada punto de control.
+
+     Ejemplos para Meta: `Pastas La Demo`, `Cámara 1 (1 registro) y POES Elaboración (1 registro)`.
+
+### Activar
+1. Aplicar `supabase/migrations/20261214_avisos_whatsapp.sql` (después de `20261213_coa.sql`). Es idempotente.
+2. Configurar en Vercel (solo servidor): `AVISOS_WHATSAPP_HABILITADOS=true`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (el id del número que muestra la app de Meta en *API Setup*, no el teléfono) y `CRON_SECRET` (16+ caracteres; `openssl rand -base64 32`). Opcionales: `WHATSAPP_API_VERSION` (por defecto `v23.0`), `WHATSAPP_IDIOMA` (`es_AR`), `WHATSAPP_PLANTILLA_DESVIO`, `WHATSAPP_PLANTILLA_RECORDATORIO`.
+3. Desplegar. `vercel.json` programa `/api/cron/avisos` todos los días a las 19:00 UTC (16:00 en Argentina): encola el recordatorio y reintenta los avisos que fallaron.
+4. En **Ajustes > Avisos por WhatsApp** cargar los números (549 + área sin 0 + número sin 15) y tocar **Probar**.
+
+### Cómo funciona
+- Al abrirse un desvío, Delta responde al operario y recién después (`after()` de Next.js) encola un aviso por destinatario en `avisos_whatsapp` y lo envía. Si WhatsApp falla, la carga no falla: el aviso queda en estado `error` y el cron lo reintenta (hasta 3 intentos en 24 h).
+- Cada destinatario elige si recibe desvíos (y desde qué severidad) y el recordatorio. Un aviso por desvío y persona (clave única); como máximo 20 avisos de desvío por hora por planta (los demás quedan `omitido`).
+- El recordatorio incluye los puntos diarios con registros pendientes, los semanales de viernes a domingo y los mensuales en los últimos 5 días del mes. Si no falta nada, no se manda.
+- Ajustes muestra los últimos 20 avisos con su estado.
