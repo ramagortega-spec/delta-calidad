@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   PencilLine,
   FileText,
@@ -26,7 +27,10 @@ import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import CoaCelda from "@/components/CoaCelda";
 import { CapaCard } from "@/components/CapaCard";
 import { fallasRecepcion } from "@/lib/recepciones";
+import { BPM, esBpm, limitesBpmTexto } from "@/lib/bpm";
+import { TablaBpm } from "@/components/TablaBpm";
 import type {
+  BpmLog,
   Capa,
   Checkpoint,
   PoesLog,
@@ -41,10 +45,11 @@ export default function DashboardPage() {
   const [poesLogs, setPoesLogs] = useState<PoesLog[]>([]);
   const [capas, setCapas] = useState<Capa[]>([]);
   const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
+  const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
   const [momentos, setMomentos] = useState<Map<string, string[]>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"temps" | "poes" | "recepciones" | "capas">("temps");
+  const [activeTab, setActiveTab] = useState<"temps" | "poes" | "recepciones" | "bpm" | "capas">("temps");
   const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [amending, setAmending] = useState<string | null>(null);
@@ -61,7 +66,7 @@ export default function DashboardPage() {
     try {
       const currentPlant = plant;
       // Solo registros originales; las enmiendas se traen aparte y se muestran junto al original.
-      const [cpRes, tempRes, poesRes, capaRes, recRes, momentosRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, momentosRes, bpmRes] = await Promise.all([
         supabase
           .from("checkpoints")
           .select("*")
@@ -95,6 +100,12 @@ export default function DashboardPage() {
           .order("recorded_at", { ascending: false })
           .limit(30),
         momentosPorPunto(supabase, [currentPlant.id], desdePeriodos()),
+        supabase
+          .from("bpm_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .order("recorded_at", { ascending: false })
+          .limit(30),
       ]);
 
       if (cpRes.error) throw cpRes.error;
@@ -104,6 +115,8 @@ export default function DashboardPage() {
       // Si la migración de fase A todavía no se aplicó, la tabla no existe: se muestra vacía.
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setMomentos(momentosRes);
+      // Igual con los registros BPM si la migración de la fase 1 no se aplicó.
+      setBpmLogs(bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]));
 
       const temps = (tempRes.data ?? []) as TemperatureLog[];
       const poes = (poesRes.data ?? []) as PoesLog[];
@@ -304,6 +317,18 @@ export default function DashboardPage() {
                     ? "Última con observaciones"
                     : "Última rechazada"
                   : `${recsHoy} hoy`;
+              } else if (esBpm(cp.control_type)) {
+                const ultimo = bpmLogs.find((l) => l.checkpoint_id === cp.id);
+                if (ultimo && !ultimo.conforme) {
+                  statusColor = "bg-red-500";
+                  statusLabel = "Último no conforme";
+                } else if (cp.daily_target > 0 && estado.faltan > 0) {
+                  statusColor = "bg-amber-400";
+                  statusLabel = faltaLabel;
+                } else if (!ultimo) {
+                  statusColor = "bg-slate-300";
+                  statusLabel = "Sin registros";
+                }
               } else {
                 statusColor = openCapas.length > 0 ? "bg-amber-400" : "bg-emerald-500";
                 statusLabel =
@@ -326,6 +351,12 @@ export default function DashboardPage() {
                             ? "POES Limpieza"
                             : cp.control_type === "reception"
                             ? "Recepción de materias primas"
+                            : esBpm(cp.control_type)
+                            ? `${BPM[cp.control_type].nombre}${
+                                BPM[cp.control_type].limites
+                                  ? ` (${limitesBpmTexto(cp.control_type, cp.min_temp, cp.max_temp)})`
+                                  : ""
+                              }`
                             : "Desvíos / CAPAs"}
                         </span>
                       </div>
@@ -360,6 +391,15 @@ export default function DashboardPage() {
                           Última: <strong>{lastRec.product}</strong> · {formatDateTimeAR(lastRec.recorded_at)}
                         </>
                       )}
+                      {esBpm(cp.control_type) &&
+                        (() => {
+                          const ultimo = bpmLogs.find((l) => l.checkpoint_id === cp.id);
+                          return ultimo ? (
+                            <>
+                              Último: <strong>{ultimo.resumen}</strong> · {formatDateTimeAR(ultimo.recorded_at)}
+                            </>
+                          ) : null;
+                        })()}
                     </div>
 
                     {plant && qrTokens[cp.qr_code] ? (
@@ -391,6 +431,7 @@ export default function DashboardPage() {
               { id: "temps" as const, label: `Temperaturas (${tempLogs.length})`, icon: Thermometer },
               { id: "poes" as const, label: `POES Limpieza (${poesLogs.length})`, icon: Sparkles },
               { id: "recepciones" as const, label: `Recepciones (${recepciones.length})`, icon: Truck },
+              { id: "bpm" as const, label: `Otros BPM (${bpmLogs.length})`, icon: ClipboardCheck },
               { id: "capas" as const, label: `Desvíos / CAPAs (${capas.length})`, icon: AlertTriangle },
             ].map(({ id, label, icon: Icon }) => (
               <button
@@ -650,6 +691,14 @@ export default function DashboardPage() {
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {activeTab === "bpm" && (
+              <TablaBpm
+                logs={bpmLogs}
+                puntos={checkpointById}
+                vacio="Sin registros. Agregá en Ajustes un punto de control de plagas, agua, calibración, capacitación, alérgenos o carnets."
+              />
             )}
 
             {activeTab === "capas" && (

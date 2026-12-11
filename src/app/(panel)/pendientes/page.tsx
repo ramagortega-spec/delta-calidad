@@ -2,6 +2,7 @@
 
 // "Qué falta hoy": controles pendientes del período en curso en todas las plantas del usuario.
 // Pensado para el DT con varias plantas: de un vistazo ve dónde falta cargar y dónde hay desvíos.
+import { conMeta, TIPO_LABEL } from "@/lib/puntos";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw } from "lucide-react";
@@ -57,7 +58,7 @@ export default function PendientesPage() {
         plants.map((plant) => ({
           plant,
           filas: cps
-            .filter((cp) => cp.plant_id === plant.id && cp.control_type !== "capa" && cp.control_type !== "reception")
+            .filter((cp) => cp.plant_id === plant.id && conMeta(cp.control_type) && cp.control_type !== "reception")
             .map((cp) => ({ cp, estado: estadoPunto(cp, momentos.get(cp.id) ?? [], ahora) }))
             .sort((a, b) => b.estado.faltan - a.estado.faltan || a.cp.name.localeCompare(b.cp.name)),
           capasAbiertas: capas.filter((c) => c.plant_id === plant.id).length,
@@ -147,7 +148,7 @@ export default function PendientesPage() {
                         )}
                         <span className="font-medium text-slate-900">{cp.name}</span>
                         <span className="text-xs text-slate-500">
-                          {cp.control_type === "temperature" ? "Temperatura" : "POES"}
+                          {TIPO_LABEL[cp.control_type]}
                         </span>
                       </div>
                       <div className="flex items-center gap-4 text-xs text-slate-600">

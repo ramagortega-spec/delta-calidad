@@ -1,9 +1,10 @@
 // Renueva la sesión de Supabase en cada pedido y exige login para el panel del DT.
 // La carga por QR (/c/...) y sus APIs siguen sin login: se validan con QR firmado + PIN.
+// El link de inspección (/i/...) se valida con su token; el alta de prueba (/registro) es pública.
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBLIC_PREFIXES = ["/login", "/c/", "/api/", "/v/"];
+const PUBLIC_PREFIXES = ["/login", "/c/", "/api/", "/v/", "/i/", "/registro"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

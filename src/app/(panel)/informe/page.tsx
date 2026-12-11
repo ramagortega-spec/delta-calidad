@@ -3,6 +3,7 @@
 // Informe mensual del Director Técnico (CAA art. 17, Res. Conj. 6/2025): cumplimiento de
 // controles, desvíos, recepciones, CAPAs pendientes y bitácora del DT. Se emite firmado con
 // un QR de verificación y se imprime a PDF.
+import { TIPO_LABEL as TIPO_LABEL_PUNTOS } from "@/lib/puntos";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileSignature, Plus, Printer } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -25,6 +26,7 @@ const KIND_LABEL: Record<DtActivityKind, string> = {
 };
 
 const TIPO_LABEL: Record<string, string> = {
+  ...TIPO_LABEL_PUNTOS,
   temperature: "Temperatura",
   poes: "POES",
   reception: "Recepción",
@@ -273,6 +275,12 @@ export default function InformeDtPage() {
                 />
                 <Kpi label="CAPAs abiertas (vencidas)" value={`${r.capas.abiertasHoy} (${r.capas.vencidas})`} />
               </section>
+              {r.bpm && r.bpm.total > 0 && (
+                <p className="-mt-4 text-center text-xs text-slate-600">
+                  Otros registros BPM (plagas, agua, calibración, capacitaciones, alérgenos, carnets): {r.bpm.total}, de los
+                  cuales {r.bpm.noConformes} no conformes.
+                </p>
+              )}
 
               <section className="print-break-inside-avoid">
                 <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
@@ -295,10 +303,14 @@ export default function InformeDtPage() {
                         <td className="p-2 font-medium text-slate-900">{p.nombre}</td>
                         <td className="p-2">{TIPO_LABEL[p.tipo] ?? p.tipo}</td>
                         <td className="p-2">
-                          {p.tipo === "reception" ? "Según ingresos" : `${p.meta} ${FREQUENCY_LABEL[p.frecuencia as Frequency]}`}
+                          {p.tipo === "reception"
+                            ? "Según ingresos"
+                            : p.meta <= 0
+                              ? "Cuando corresponde"
+                              : `${p.meta} ${FREQUENCY_LABEL[p.frecuencia as Frequency]}`}
                         </td>
                         <td className="p-2 text-right tabular-nums">
-                          {p.tipo === "reception" ? p.hechos : `${p.hechos} / ${p.esperados}`}
+                          {p.tipo === "reception" || p.meta <= 0 ? p.hechos : `${p.hechos} / ${p.esperados}`}
                         </td>
                         <td className={`p-2 text-right font-semibold tabular-nums ${pctColor(p.porcentaje)}`}>
                           {p.porcentaje === null ? "—" : `${p.porcentaje}%`}

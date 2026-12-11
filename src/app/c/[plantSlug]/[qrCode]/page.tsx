@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  ClipboardCheck,
   FileCheck2,
   ArrowLeft,
   Camera,
@@ -15,6 +16,8 @@ import {
   Truck,
 } from "lucide-react";
 import { limitesTexto } from "@/lib/recepciones";
+import { BPM, esBpm } from "@/lib/bpm";
+import { FormularioBpm, type ValoresBpm } from "@/components/FormularioBpm";
 import type { CapaSeverity, Checkpoint, SpecParameter } from "@/lib/types";
 
 type SpecOpcion = {
@@ -91,6 +94,10 @@ export default function OperatorQrPage() {
   const [coaFile, setCoaFile] = useState<File | null>(null);
   const [coaSinArchivo, setCoaSinArchivo] = useState<"falta" | "no_aplica" | null>(null);
   const [coaValues, setCoaValues] = useState<string[]>([]);
+  // Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets)
+  const [bpmVals, setBpmVals] = useState<ValoresBpm>({});
+  const [asistentesPins, setAsistentesPins] = useState<string[]>([""]);
+  const [asistentesSinPin, setAsistentesSinPin] = useState("");
 
   useEffect(() => {
     const loadCheckpoint = async () => {
@@ -238,6 +245,9 @@ export default function OperatorQrPage() {
         specId: specId || null,
         coaStatus: coaFile ? null : coaSinArchivo,
         coaValues: coaFile ? coaValues : [],
+        bpm: esBpm(checkpoint.control_type) ? bpmVals : undefined,
+        asistentesPins: asistentesPins.filter((p) => p.trim()),
+        asistentesSinPin,
       };
       let body: BodyInit;
       const headers: Record<string, string> = {};
@@ -319,6 +329,9 @@ export default function OperatorQrPage() {
                 setLabelOk(null);
                 setAccepted(null);
                 setRejectionReason("");
+                setBpmVals({});
+                setAsistentesPins([""]);
+                setAsistentesSinPin("");
               }}
               className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
             >
@@ -379,6 +392,12 @@ export default function OperatorQrPage() {
                   Reporte rápido de desvío
                 </>
               )}
+              {esBpm(checkpoint.control_type) && (
+                <>
+                  <ClipboardCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  {BPM[checkpoint.control_type].nombre}
+                </>
+              )}
               {checkpoint.control_type === "reception" && (
                 <>
                   <Truck className="h-3.5 w-3.5 text-emerald-600" />
@@ -392,7 +411,7 @@ export default function OperatorQrPage() {
           </div>
         )}
 
-        {checkpoint && qrToken && fotoHabilitada && checkpoint.control_type !== "reception" && (
+        {checkpoint && qrToken && fotoHabilitada && checkpoint.control_type !== "reception" && !esBpm(checkpoint.control_type) && (
           <Link
             href={`/c/${params.plantSlug}/${params.qrCode}/foto?t=${encodeURIComponent(qrToken)}`}
             className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 hover:bg-emerald-100"
@@ -597,6 +616,21 @@ export default function OperatorQrPage() {
                   />
                 </div>
               </>
+            )}
+
+            {esBpm(checkpoint.control_type) && (
+              <FormularioBpm
+                tipo={checkpoint.control_type}
+                limites={checkpoint}
+                valores={bpmVals}
+                onChange={setBpmVals}
+                pins={asistentesPins}
+                onPins={setAsistentesPins}
+                sinPin={asistentesSinPin}
+                onSinPin={setAsistentesSinPin}
+                correctiveAction={correctiveAction}
+                onCorrectiveAction={setCorrectiveAction}
+              />
             )}
 
             {checkpoint.control_type === "reception" && (

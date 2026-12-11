@@ -7,7 +7,10 @@ import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
 import CoaCelda from "@/components/CoaCelda";
 import { coaEstadoTexto, coaFueraTexto, fallasRecepcion } from "@/lib/recepciones";
-import type { Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
+import type { BpmLog, Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
+import { BPM } from "@/lib/bpm";
+import { TablaBpm } from "@/components/TablaBpm";
+import { LinksInspeccion } from "@/components/LinksInspeccion";
 import { VerificacionQR } from "@/components/VerificacionQR";
 import { descargarCsv } from "@/lib/csv";
 import { diaAR } from "@/lib/agenda";
@@ -24,6 +27,7 @@ export default function AuditReportPage() {
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
   const [actividades, setActividades] = useState<DtActivity[]>([]);
+  const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
   const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
   const [doc, setDoc] = useState<IssuedDocument | null>(null);
   const [emitiendo, setEmitiendo] = useState(false);
@@ -48,7 +52,7 @@ export default function AuditReportPage() {
       setDoc(null);
       setEmitError(null);
 
-      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes] = await Promise.all([
         supabase.from("checkpoints").select("*").eq("plant_id", currentPlant.id),
         supabase
           .from("temperature_logs")
@@ -84,10 +88,17 @@ export default function AuditReportPage() {
           .eq("plant_id", currentPlant.id)
           .gte("activity_date", diaAR(sinceIso))
           .order("activity_date", { ascending: false }),
+        supabase
+          .from("bpm_logs")
+          .select("*")
+          .eq("plant_id", currentPlant.id)
+          .gte("recorded_at", sinceIso)
+          .order("recorded_at", { ascending: false }),
       ]);
       setRango({ desde: sinceIso, hasta: hastaIso });
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setActividades(actRes.error ? [] : ((actRes.data ?? []) as DtActivity[]));
+      setBpmLogs(bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]));
 
       setCheckpoints((cpRes.data ?? []) as Checkpoint[]);
       const temps = (tempRes.data ?? []) as TemperatureLog[];
@@ -110,6 +121,7 @@ export default function AuditReportPage() {
   }, [daysBack, plant]);
 
   const cpMap = useMemo(() => new Map(checkpoints.map((c) => [c.id, c.name])), [checkpoints]);
+  const cpPorId = useMemo(() => new Map(checkpoints.map((c) => [c.id, c])), [checkpoints]);
   const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
   const amendCount = tempAmend.size + poesAmend.size;
   const openCapasCount = capas.filter((c) => c.status !== "cerrada").length;
@@ -200,6 +212,22 @@ export default function AuditReportPage() {
         "",
       ]);
     }
+    for (const b of bpmLogs) {
+      filas.push([
+        BPM[b.control_type]?.nombre ?? b.control_type,
+        formatDateTimeAR(b.recorded_at),
+        cpMap.get(b.checkpoint_id) ?? "",
+        b.resumen,
+        b.conforme ? "Conforme" : "No conforme",
+        [
+          b.fallas.length ? `No conforme: ${b.fallas.join("; ")}` : "",
+          b.firmas?.length ? `Asistentes: ${b.firmas.map((f) => f.name).join(", ")}` : "",
+          b.notes,
+        ].filter(Boolean).join(" · "),
+        b.operator_name,
+        "",
+      ]);
+    }
     for (const a of actividades) {
       filas.push(["Bitácora DT", a.activity_date, "", a.kind, "", a.description, a.author_name, ""]);
     }
@@ -254,6 +282,8 @@ export default function AuditReportPage() {
             </button>
           </div>
         </div>
+
+        {plant && <LinksInspeccion plantId={plant.id} />}
 
         {emitError && (
           <div className="no-print mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{emitError}</div>
@@ -338,6 +368,7 @@ export default function AuditReportPage() {
                       ["3. Recepción de materias primas", "CAA arts. 16 inc. 4 y 18 tris (trazabilidad)", recepciones.length],
                       ["4. Desvíos y acciones correctivas", "CAA art. 18 bis IV.c (HACCP)", capas.length],
                       ["5. Actividades del Director Técnico", "CAA art. 17 (Res. Conj. 6/2025)", actividades.length],
+                      ["6. Otros registros BPM (plagas, agua, calibración, capacitaciones, alérgenos, carnets)", "Res. GMC 80/96 (BPM)", bpmLogs.length],
                     ].map(([sec, req, n]) => (
                       <tr key={String(sec)}>
                         <td className="py-1.5 pr-2 font-medium text-slate-900">{sec}</td>
@@ -639,6 +670,15 @@ export default function AuditReportPage() {
                     </tbody>
                   </table>
                 )}
+              </section>
+
+              {/* 6. Otros registros BPM */}
+              <section className="print-break-inside-avoid">
+                <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                  6. Otros registros BPM
+                  <span className="ml-2 text-xs font-normal text-slate-500">Res. GMC 80/96</span>
+                </h2>
+                <TablaBpm logs={bpmLogs} puntos={cpPorId} detalle />
               </section>
 
               {/* Bloque de firmas */}

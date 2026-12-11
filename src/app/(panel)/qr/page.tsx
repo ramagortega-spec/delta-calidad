@@ -1,5 +1,6 @@
 "use client";
 
+import { TIPO_LABEL } from "@/lib/puntos";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -159,7 +160,9 @@ export default function QrPostersPage() {
                     ? "Checklist POES — Limpieza y Desinfección"
                     : item.control_type === "reception"
                     ? "Recepción de Materias Primas"
-                    : "Reporte de Desvío / Acción Correctiva (CAPA)"}
+                    : item.control_type === "capa"
+                    ? "Reporte de Desvío / Acción Correctiva (CAPA)"
+                    : TIPO_LABEL[item.control_type]}
                 </p>
 
                 {item.qrDataUrl ? (

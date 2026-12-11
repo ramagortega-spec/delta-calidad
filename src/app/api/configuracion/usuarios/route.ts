@@ -25,7 +25,11 @@ export async function GET(req: Request) {
   const member = plantId ? await getMembership(plantId) : null;
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
   const db = getSupabaseAdmin();
-  const { data, error } = await db.from("plant_members").select("user_id, role, display_name").eq("plant_id", plantId);
+  // Solo lectura ve únicamente su propio usuario: los emails de los demás son del DT y el dueño.
+  // (También evita que los usuarios de prueba que comparten la planta demo vean a los otros.)
+  let consulta = db.from("plant_members").select("user_id, role, display_name").eq("plant_id", plantId);
+  if (!canWrite(member.role)) consulta = consulta.eq("user_id", member.user.id);
+  const { data, error } = await consulta;
   if (error) return NextResponse.json({ error: "No se pudieron leer los usuarios" }, { status: 500 });
   const usuarios = await Promise.all(
     (data ?? []).map(async (m) => {
