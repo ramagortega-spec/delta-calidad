@@ -3,7 +3,9 @@
 // control, nunca del cliente) y cuándo se abre una CAPA de alerta.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyQr } from "@/lib/qr-token";
-import type { CapaSeverity, Checkpoint } from "@/lib/types";
+import { createHash, randomUUID } from "node:crypto";
+import { diaAR } from "@/lib/agenda";
+import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, MaterialSpec } from "@/lib/types";
 
 export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
 export const clean = (s: unknown, max = 1000) => (typeof s === "string" ? s.trim().slice(0, max) : "");
@@ -101,6 +103,39 @@ export interface Lectura {
   labelOk?: unknown;
   accepted?: unknown;
   rejectionReason?: unknown;
+  specId?: unknown;
+  /** 'falta' o 'no_aplica'; 'adjunto' lo decide el servidor si llega el archivo. */
+  coaStatus?: unknown;
+  /** Valores del COA en el orden de los parámetros de la especificación. */
+  coaValues?: unknown;
+}
+
+/** Archivo del COA (foto o PDF) recibido junto con la recepción. */
+export interface ArchivoCoa {
+  bytes: Buffer;
+  mediaType: string;
+}
+
+export const COA_TIPOS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+};
+// Vercel corta los cuerpos de más de 4,5 MB; las fotos se achican en el teléfono.
+export const COA_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Compara los valores del COA con los parámetros de la especificación. */
+export function compararCoa(spec: MaterialSpec | null, valores: unknown): CoaValue[] {
+  if (!spec || spec.parameters.length === 0) return [];
+  const vals = Array.isArray(valores) ? valores : [];
+  return spec.parameters.map((p, i) => {
+    const raw = vals[i];
+    const n = raw === null || raw === undefined || raw === "" ? null : Number(String(raw).replace(",", "."));
+    if (n !== null && !Number.isFinite(n)) throw new CargaError(`Valor inválido para ${p.name}.`);
+    const ok = n === null ? null : (p.min === null || n >= p.min) && (p.max === null || n <= p.max);
+    return { name: p.name, unit: p.unit, min: p.min, max: p.max, value: n, ok };
+  });
 }
 
 export interface Resultado {
@@ -147,7 +182,7 @@ export async function validarLectura(ctx: Contexto, l: Lectura): Promise<void> {
       throw new CargaError("La temperatura está fuera de rango: indicá la acción correctiva inmediata.");
     }
   } else if (cp.control_type === "reception") {
-    if (!clean(l.supplier, 200) || !clean(l.product, 200)) {
+    if (!clean(l.specId, 64) && (!clean(l.supplier, 200) || !clean(l.product, 200))) {
       throw new CargaError("Completá proveedor y producto.");
     }
     const exp = clean(l.expiryDate, 10);
@@ -176,7 +211,8 @@ export async function guardarLectura(
   db: SupabaseClient,
   ctx: Contexto,
   l: Lectura,
-  origen: Origen = { origin: "qr" }
+  origen: Origen = { origin: "qr" },
+  coa?: ArchivoCoa | null
 ): Promise<Resultado> {
   await validarLectura(ctx, l);
   const { plant, cp, operatorId, operatorName } = ctx;
@@ -269,6 +305,33 @@ export async function guardarLectura(
 
   if (cp.control_type === "reception") {
     if (origen.origin !== "qr") throw new CargaError("La recepción solo se carga desde el QR.");
+
+    // Especificación elegida (de esta planta y activa): define si el COA es obligatorio y
+    // contra qué límites se comparan sus valores.
+    let spec: MaterialSpec | null = null;
+    const specId = clean(l.specId, 64);
+    if (specId) {
+      const { data } = await db
+        .from("material_specs")
+        .select("*")
+        .eq("id", specId)
+        .eq("plant_id", plant.id)
+        .eq("active", true)
+        .maybeSingle();
+      if (!data) throw new CargaError("La especificación elegida no existe o está desactivada.");
+      spec = data as MaterialSpec;
+    }
+    let coaStatus: CoaStatus = coa ? "adjunto" : l.coaStatus === "falta" ? "falta" : "no_aplica";
+    if (!coa && spec?.coa_required) coaStatus = "falta";
+    if (coa && !COA_TIPOS[coa.mediaType]) throw new CargaError("El COA tiene que ser una foto (JPG, PNG, WEBP) o un PDF.");
+    if (coa && coa.bytes.length > COA_MAX_BYTES) throw new CargaError("El COA es muy pesado (máx. 4 MB).", 413);
+    const coaValues = coa ? compararCoa(spec, l.coaValues) : [];
+    if (coa && coaValues.some((v) => v.value === null)) {
+      throw new CargaError("Copiá del certificado todos los valores que pide la especificación.");
+    }
+    const coaOutOfSpec = coaValues.some((v) => v.ok === false);
+    const expiry = clean(l.expiryDate, 10);
+    const expiredOnArrival = Boolean(expiry) && expiry < diaAR(new Date());
     const hayTemp = !(l.recordedTemp === null || l.recordedTemp === undefined || l.recordedTemp === "");
     const temp = hayTemp ? Number(l.recordedTemp) : null;
     const tempOut =
@@ -279,8 +342,20 @@ export async function guardarLectura(
       packaging_ok: l.packagingOk === true,
       label_ok: l.labelOk === true,
     };
-    const supplier = clean(l.supplier, 200);
-    const product = clean(l.product, 200);
+    const supplier = clean(l.supplier, 200) || spec?.supplier || "";
+    const product = spec?.product ?? clean(l.product, 200);
+    if (!supplier || !product) throw new CargaError("Completá proveedor y producto.");
+
+    let coaCols = {};
+    if (coa) {
+      const sha = createHash("sha256").update(coa.bytes).digest("hex");
+      const path = `${plant.id}/${diaAR(new Date()).slice(0, 7)}/${randomUUID()}.${COA_TIPOS[coa.mediaType]}`;
+      const { error: upErr } = await db.storage
+        .from("coas")
+        .upload(path, coa.bytes, { contentType: coa.mediaType, upsert: false });
+      if (upErr) throw new CargaError("No se pudo guardar el COA. Probá de nuevo.", 500);
+      coaCols = { coa_path: path, coa_sha256: sha, coa_media_type: coa.mediaType };
+    }
     const lot = clean(l.lot, 100) || null;
     const rejection = accepted ? null : clean(l.rejectionReason);
     const { error } = await db.from("reception_logs").insert({
@@ -301,6 +376,12 @@ export async function guardarLectura(
       accepted,
       rejection_reason: rejection,
       notes,
+      spec_id: spec?.id ?? null,
+      coa_status: coaStatus,
+      coa_values: coaValues.length ? coaValues : null,
+      coa_out_of_spec: coaOutOfSpec,
+      expired_on_arrival: expiredOnArrival,
+      ...coaCols,
     });
     if (error) throw new CargaError("No se pudo guardar la recepción.", 500);
 
@@ -309,6 +390,11 @@ export async function guardarLectura(
       !checks.packaging_ok && "envase",
       !checks.label_ok && "rótulo",
       tempOut && `temperatura ${temp} °C (rango ${cp.min_temp} a ${cp.max_temp} °C)`,
+      expiredOnArrival && `producto vencido (${expiry})`,
+      coaStatus === "falta" && spec?.coa_required && "falta el COA",
+      ...coaValues
+        .filter((v) => v.ok === false)
+        .map((v) => `COA fuera de especificación: ${v.name} ${v.value}${v.unit ? ` ${v.unit}` : ""} (${v.min ?? "—"} a ${v.max ?? "—"})`),
     ].filter(Boolean) as string[];
     const conObs = !accepted || fallas.length > 0;
     let capaCreated = false;

@@ -267,7 +267,10 @@ export default function InformeDtPage() {
                 <Kpi label="Cumplimiento de controles" value={r.cumplimientoGlobal === null ? "—" : `${r.cumplimientoGlobal}%`} className={pctColor(r.cumplimientoGlobal)} />
                 <Kpi label="Temperaturas fuera de rango" value={`${r.temperaturas.fueraDeRango} / ${r.temperaturas.total}`} />
                 <Kpi label="POES con observaciones" value={`${r.poes.conObservaciones} / ${r.poes.total}`} />
-                <Kpi label="Recepciones rechazadas" value={`${r.recepciones.rechazadas} / ${r.recepciones.total}`} />
+                <Kpi
+                  label={r.recepciones.sinCoa ? `Recepciones rechazadas · ${r.recepciones.sinCoa} sin COA` : "Recepciones rechazadas"}
+                  value={`${r.recepciones.rechazadas} / ${r.recepciones.total}`}
+                />
                 <Kpi label="CAPAs abiertas (vencidas)" value={`${r.capas.abiertasHoy} (${r.capas.vencidas})`} />
               </section>
 

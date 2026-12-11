@@ -117,6 +117,42 @@ export interface ReceptionLog {
   rejection_reason: string | null;
   notes: string | null;
   recorded_at: string;
+  spec_id?: string | null;
+  coa_status?: CoaStatus;
+  coa_path?: string | null;
+  coa_sha256?: string | null;
+  coa_media_type?: string | null;
+  coa_values?: CoaValue[] | null;
+  coa_out_of_spec?: boolean;
+  expired_on_arrival?: boolean;
+}
+
+export type CoaStatus = "adjunto" | "falta" | "no_aplica";
+
+export interface SpecParameter {
+  name: string;
+  unit: string | null;
+  min: number | null;
+  max: number | null;
+}
+
+/** Valor del COA contra la especificación vigente al recibir (copia, no referencia). */
+export interface CoaValue extends SpecParameter {
+  value: number | null;
+  ok: boolean | null;
+}
+
+export interface MaterialSpec {
+  id: string;
+  plant_id: string;
+  product: string;
+  supplier: string | null;
+  coa_required: boolean;
+  parameters: SpecParameter[];
+  active: boolean;
+  updated_by_name: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export type DtActivityKind =

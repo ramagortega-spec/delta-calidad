@@ -132,8 +132,14 @@ export async function recolectar(
   };
 }
 
-/** Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra). */
-export function hashRegistros(r: Registros): { hash: string; cantidad: number } {
+/** Versión del hash que usan los documentos nuevos. La 2 suma el COA de cada recepción. */
+export const HASH_VERSION = 2;
+
+/**
+ * Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra).
+ * `version` permite verificar documentos emitidos antes de que existiera el COA (versión 1).
+ */
+export function hashRegistros(r: Registros, version: number = HASH_VERSION): { hash: string; cantidad: number } {
   const porId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (a.id < b.id ? -1 : 1));
   const temp = (t: TemperatureLog) => [
     t.id, t.checkpoint_id, t.recorded_temp, t.min_allowed, t.max_allowed, t.is_out_of_range,
@@ -149,13 +155,19 @@ export function hashRegistros(r: Registros): { hash: string; cantidad: number } 
     x.id, x.checkpoint_id, x.supplier, x.product, x.lot, x.expiry_date, x.quantity,
     x.recorded_temp, x.temp_out_of_range, x.transport_ok, x.packaging_ok, x.label_ok,
     x.accepted, x.rejection_reason, x.operator_id, x.operator_name, x.notes, x.recorded_at,
+    ...(version >= 2
+      ? [
+          x.spec_id ?? null, x.coa_status ?? "no_aplica", x.coa_sha256 ?? null, x.coa_values ?? null,
+          x.coa_out_of_spec ?? false, x.expired_on_arrival ?? false,
+        ]
+      : []),
   ];
   const capa = (c: Capa) => [
     c.id, c.checkpoint_id, c.source, c.severity, c.title, c.description, c.reported_by, c.created_at,
   ];
   const act = (a: DtActivity) => [a.id, a.activity_date, a.kind, a.description, a.author_name, a.created_at];
   const canon = JSON.stringify({
-    v: 1,
+    v: version,
     temps: porId(r.temps).map(temp),
     tempAmends: porId(r.tempAmends).map(temp),
     poes: porId(r.poes).map(poes),
@@ -189,7 +201,7 @@ export interface Resumen {
   puntos: FilaCumplimiento[];
   temperaturas: { total: number; fueraDeRango: number };
   poes: { total: number; conObservaciones: number };
-  recepciones: { total: number; rechazadas: number; conObservaciones: number };
+  recepciones: { total: number; rechazadas: number; conObservaciones: number; sinCoa: number; coaFueraEspec: number };
   capas: { abiertasEnPeriodo: number; cerradasEnPeriodo: number; abiertasHoy: number; vencidas: number };
   enmiendas: number;
   actividadesDt: number;
@@ -212,7 +224,8 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
   const tVig = (t: TemperatureLog) => tempVigente.get(t.id) ?? t;
   const pVig = (p: PoesLog) => poesVigente.get(p.id) ?? p;
   const recConObs = (x: ReceptionLog) =>
-    !x.accepted || !x.transport_ok || !x.packaging_ok || !x.label_ok || x.temp_out_of_range;
+    !x.accepted || !x.transport_ok || !x.packaging_ok || !x.label_ok || x.temp_out_of_range ||
+    Boolean(x.coa_out_of_spec) || Boolean(x.expired_on_arrival) || x.coa_status === "falta";
 
   const puntos: FilaCumplimiento[] = r.checkpoints
     .filter((cp) => cp.active && cp.control_type !== "capa")
@@ -262,6 +275,8 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
       total: r.receptions.length,
       rechazadas: r.receptions.filter((x) => !x.accepted).length,
       conObservaciones: r.receptions.filter((x) => x.accepted && recConObs(x)).length,
+      sinCoa: r.receptions.filter((x) => x.coa_status === "falta").length,
+      coaFueraEspec: r.receptions.filter((x) => x.coa_out_of_spec).length,
     },
     capas: {
       abiertasEnPeriodo: r.capas.length,

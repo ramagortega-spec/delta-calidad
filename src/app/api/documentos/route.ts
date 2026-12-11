@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
-import { capasDePlanta, hashRegistros, rangoMes, recolectar, resumir } from "@/lib/documentos";
+import { capasDePlanta, HASH_VERSION, hashRegistros, rangoMes, recolectar, resumir } from "@/lib/documentos";
 import { diaAR } from "@/lib/agenda";
 
 const MAX_DIAS = 366;
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
         issued_at: corte,
         content_hash: hash,
         record_count: cantidad,
-        summary: resumen,
+        summary: { ...resumen, hashVersion: HASH_VERSION },
       })
       .select("*")
       .single();
