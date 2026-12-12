@@ -1,4 +1,5 @@
-// Extracción de una foto de planilla en papel a filas estructuradas con Claude (visión).
+// Extracción de una foto de planilla en papel a filas estructuradas con Claude (visión), con la
+// clave de API de la planta.
 // Solo servidor. El resultado NUNCA se guarda directo: pasa por la pantalla de revisión
 // y se confirma con PIN. Todo lo que diga la foto se trata como dato, no como instrucción.
 import Anthropic from "@anthropic-ai/sdk";
@@ -182,13 +183,14 @@ export type MediaType = "image/jpeg" | "image/png" | "image/webp";
 export class ExtraccionError extends Error {}
 
 export async function extraerPlanilla(params: {
+  /** Cliente con la clave de la planta (ver ia-planta.ts). Nunca una clave global. */
+  client: Anthropic;
   cp: Checkpoint;
   plantName: string;
   imageBase64: string;
   mediaType: MediaType;
 }): Promise<{ extraccion: Extraccion; model: string }> {
-  if (!process.env.ANTHROPIC_API_KEY) throw new ExtraccionError("Falta ANTHROPIC_API_KEY en el servidor.");
-  const client = new Anthropic();
+  const { client } = params;
 
   const response = await client.beta.messages.create({
     model: MODELO_EXTRACCION,

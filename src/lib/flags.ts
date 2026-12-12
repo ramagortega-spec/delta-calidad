@@ -1,13 +1,10 @@
 import { envFlag, envVar } from "@/lib/env";
 // Interruptores de funciones. Solo servidor.
-// Carga por foto de planillas en papel: apagada salvo CARGA_FOTO_HABILITADA=true.
-// Decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia.
-export function cargaFotoHabilitada(): boolean {
-  return process.env.CARGA_FOTO_HABILITADA === "true";
-}
-
+// La IA (lectura de COAs y carga de planillas por foto) ya no tiene interruptor global: cada planta
+// la activa en Ajustes con su propia clave de API (ver ia-planta.ts). Decisión 2026-12-10: la carga
+// diaria es solo QR + PIN; la foto queda para contingencia, apagada salvo que la planta la active.
 export const MENSAJE_FOTO_APAGADA =
-  "La carga por foto no está habilitada en esta planta. Cargá el registro desde el formulario del QR.";
+  "La carga por foto no está activada en esta planta. Cargá el registro desde el formulario del QR.";
 
 // Prueba gratis con alta desde la web (/registro): apagada salvo PRUEBA_GRATIS_HABILITADA=true.
 export function pruebaGratisHabilitada(): boolean {
@@ -25,7 +22,7 @@ export function pruebaPlantaDemo(): string | undefined {
   return envVar("PRUEBA_PLANTA_DEMO");
 }
 
-// Fase 3. Las tres empiezan apagadas.
+// Fase 3. Empiezan apagadas.
 /** Portal para que los proveedores suban el COA antes de la entrega (PORTAL_PROVEEDORES_HABILITADO=true). */
 export function portalProveedoresHabilitado(): boolean {
   return envFlag("PORTAL_PROVEEDORES_HABILITADO");
@@ -34,11 +31,6 @@ export function portalProveedoresHabilitado(): boolean {
 /** API para sensores y data loggers de temperatura (SENSORES_HABILITADOS=true). */
 export function sensoresHabilitados(): boolean {
   return envFlag("SENSORES_HABILITADOS");
-}
-
-/** Lectura de COAs con IA (COA_IA_HABILITADA=true y ANTHROPIC_API_KEY). */
-export function coaIaHabilitada(): boolean {
-  return envFlag("COA_IA_HABILITADA") && Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
 /** Copia semanal automática de cada planta al bucket privado "respaldos" (RESPALDO_SEMANAL=true). */

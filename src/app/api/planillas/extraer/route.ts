@@ -1,10 +1,11 @@
 // Paso 1 de la carga por foto: recibe la foto de una planilla en papel, la guarda en Storage
-// (privado) y le pide a Claude que la transcriba. NO crea registros: devuelve las filas para que
+// (privado) y le pide a Claude que la transcriba con la clave de API de la planta. NO crea registros: devuelve las filas para que
 // el operario las revise y confirme con su PIN en /api/planillas/confirmar.
 import { esBpm } from "@/lib/bpm";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { cargaFotoHabilitada, MENSAJE_FOTO_APAGADA } from "@/lib/flags";
+import { MENSAJE_FOTO_APAGADA } from "@/lib/flags";
+import { clienteIaPlanta, errorParaLog, estadoIa, mensajeErrorIa, ocultarClaves } from "@/lib/ia-planta";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { origenPin } from "@/lib/pin";
 import { autenticar, CargaError } from "@/lib/registros";
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_POR_HORA = 30; // por planta: limita costo y abuso
+const MAX_POR_HORA = 30; // por planta: cuida la cuenta de IA de la planta y evita abuso
 const BUCKET = "planillas";
 
 function tipoImagen(buf: Buffer): { mediaType: MediaType; ext: string } | null {
@@ -27,12 +28,16 @@ function tipoImagen(buf: Buffer): { mediaType: MediaType; ext: string } | null {
 }
 
 export async function POST(req: Request) {
-  if (!cargaFotoHabilitada()) return NextResponse.json({ error: MENSAJE_FOTO_APAGADA }, { status: 403 });
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
 
   try {
     const db = getSupabaseAdmin();
+    // Antes de pedir el PIN: si la planta no activó la foto con su clave de IA, no hay nada que hacer.
+    const { data: plantaFoto } = await db.from("plants").select("id").eq("slug", String(form.get("plantSlug") ?? "")).maybeSingle();
+    if (!plantaFoto || !(await estadoIa(db, plantaFoto.id)).foto) {
+      return NextResponse.json({ error: MENSAJE_FOTO_APAGADA }, { status: 403 });
+    }
     const ctx = await autenticar(db, {
       plantSlug: form.get("plantSlug"),
       qrCode: form.get("qrCode"),
@@ -52,6 +57,9 @@ export async function POST(req: Request) {
     const buf = Buffer.from(await file.arrayBuffer());
     const tipo = tipoImagen(buf);
     if (!tipo) throw new CargaError("Formato no soportado. Usá una foto JPG, PNG o WEBP.", 415);
+
+    const client = await clienteIaPlanta(db, ctx.plant.id, "foto");
+    if (!client) throw new CargaError(MENSAJE_FOTO_APAGADA, 403);
 
     const unaHora = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { count } = await db
@@ -88,6 +96,7 @@ export async function POST(req: Request) {
 
     try {
       const { extraccion, model } = await extraerPlanilla({
+        client,
         cp: ctx.cp,
         plantName: plantRow?.name ?? "",
         imageBase64: buf.toString("base64"),
@@ -103,16 +112,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ importId: id, extraccion, operatorName: ctx.operatorName });
     } catch (e) {
       if (e instanceof CargaError) throw e;
-      console.error("planillas/extraer IA:", e);
+      console.error("planillas/extraer IA:", errorParaLog(e));
       await db.from("photo_imports").insert({
         ...base,
         model: MODELO_EXTRACCION,
         extraction: null,
         status: "error",
-        error_message: e instanceof Error ? e.message.slice(0, 500) : "error",
+        error_message: e instanceof Error ? ocultarClaves(e.message).slice(0, 500) : "error",
       });
       throw new CargaError(
-        e instanceof ExtraccionError ? e.message : "La IA no respondió. Probá de nuevo o cargá a mano.",
+        e instanceof ExtraccionError ? e.message : mensajeErrorIa(e) ?? "La IA no respondió. Probá de nuevo o cargá a mano.",
         502
       );
     }

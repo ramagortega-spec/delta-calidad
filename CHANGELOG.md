@@ -2,6 +2,13 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-12 (IA con la clave de cada planta)
+- **[Claude]** La IA deja de ser un gasto de Delta (decisión de Ramiro: "no tenemos que poner cosas con IA si nos va a suponer un gasto extra, o a lo sumo que dejemos soporte para APIs pero que la paguen ellos su propia API"):
+  - Nueva sección **Ajustes > IA de la planta** (solo DT o dueño): clave de API de Anthropic propia, comprobada al guardar, cifrada (AES-256-GCM, `IA_CLAVES_SECRETO`) y mostrada solo por sus últimos 4 caracteres. Interruptores por planta para leer COAs y para cargar planillas por foto, apagados por defecto.
+  - La lectura de COAs (`/api/coa/leer`) y la carga por foto (`/api/planillas/extraer`) usan solo la clave de la planta. Se quitó toda lectura de `ANTHROPIC_API_KEY` y los interruptores globales `COA_IA_HABILITADA` y `CARGA_FOTO_HABILITADA`.
+  - Errores de la cuenta de IA de la planta (clave inválida, sin saldo, límite) con aviso en español; los logs no muestran claves.
+  - Migración `20261222_ia_clave_propia.sql` (tabla `plant_ia`, función `is_plant_admin`, RLS con permiso de columnas), sin aplicar.
+
 ## 2026-12-11 (plan gratis de Supabase)
 - **[Claude]** Arrancar sin cobrar sin perder dinero ni datos (pedido de Ramiro: "hay que buscar formas de no perder dinero"):
   - **Fotos livianas** (`src/lib/comprimir-foto.ts`): evidencias de POES y CAPAs a ~100 KB (1280 px), COAs y planillas a ~150 KB (1600 px), con piso de resolución y calidad para que se lean. La foto de evidencia de CAPA desde el tablero antes subía sin comprimir. Interruptor `NEXT_PUBLIC_FOTOS_LIVIANAS=false`.
