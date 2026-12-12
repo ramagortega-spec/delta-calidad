@@ -47,7 +47,7 @@ export default function PrivacidadPage() {
         <li>Resend: envío de correos de aviso, si la planta los activa.</li>
         <li>Meta (WhatsApp): envío de avisos por WhatsApp, si la planta los activa.</li>
         <li>Mercado Pago: cobro de la suscripción.</li>
-        <li>Anthropic: lectura automática de certificados de análisis (COA) y planillas, si la planta la activa.</li>
+        <li>Anthropic: lectura automática de certificados de análisis (COA) y planillas, solo si la planta la activa con su propia cuenta de Anthropic.</li>
       </ul>
       <p>
         Algunos de estos proveedores procesan datos fuera de la Argentina. Elegimos proveedores con medidas de seguridad

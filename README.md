@@ -38,16 +38,14 @@ Abrir `http://localhost:3000`. Requiere `.env.local` con `NEXT_PUBLIC_SUPABASE_U
 ## Carga de planillas en papel por foto (IA)
 Desde el QR de cada equipo/sector, "¿Tenés la planilla en papel?" abre `/c/[plantSlug]/[qrCode]/foto`:
 1. El operario ingresa su PIN y saca una foto de la planilla (se comprime en el celular a máx. 2000 px).
-2. `POST /api/planillas/extraer` valida QR + PIN, guarda la imagen en el bucket privado `planillas` y Claude (`claude-opus-5-5`) la transcribe a filas. No crea registros.
+2. `POST /api/planillas/extraer` valida QR + PIN, guarda la imagen en el bucket privado `planillas` y Claude (`claude-opus-5-5`, con la clave de API de la planta) la transcribe a filas. No crea registros.
 3. El operario compara con la foto, corrige, quita o agrega filas y confirma con su PIN (`POST /api/planillas/confirmar`).
 4. Se guardan con `origin = 'foto'`, la fecha/hora y firma escritas en el papel (`paper_recorded_at`, `paper_operator_name`) y referencia a la foto (`photo_import_id`). `recorded_at` sigue siendo la hora del servidor. Fuera de rango y desvíos POES abren CAPA igual que la carga manual.
 
-**Apagada por defecto** (decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia). Con la variable sin definir, el botón no aparece y las rutas `/api/planillas/*` responden 403.
+**Apagada por defecto** (decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia). Cada planta la activa en Ajustes con su propia clave de IA (ver "IA opcional con la clave de cada planta"). Sin eso, el botón no aparece y `/api/planillas/extraer` responde 403.
 
-Para activarla:
-1. Aplicar `supabase/migrations/20261211_carga_foto.sql` (después de la de seguridad; se aplica igual aunque la función esté apagada, porque el login del DT depende de ella).
-2. Configurar `CARGA_FOTO_HABILITADA=true` y `ANTHROPIC_API_KEY` en `.env.local` y en Vercel (solo servidor).
-3. Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
+- La migración `supabase/migrations/20261211_carga_foto.sql` se aplica igual aunque la función esté apagada, porque el login del DT depende de ella.
+- Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
 
 ## Login del DT y aislamiento por planta (desde 2026-12-11)
 1. Aplicar `supabase/migrations/20261211_login_dt.sql` (después de `20261210_seguridad_carga.sql` y `20261211_carga_foto.sql`). A partir de ahí la clave pública no lee ningún dato: el tablero, los carteles y el PDF solo muestran las plantas del usuario logueado (RLS con `plant_members`).
@@ -195,9 +193,17 @@ Migración: `supabase/migrations/20261218_fase_3.sql` (idempotente, va después 
 - El equipo manda `POST /api/sensores/lecturas` con `Authorization: Bearer <clave>` y `{"temperatura": 3.8}`, o `{"lecturas": [{"id": "<uuid>", "temperatura": 3.8, "medidoEn": "<ISO>"}]}` para mandar varias (hasta 100 por envío y 500 por hora). Con `id` no se duplican; con `medidoEn` atrasado se guarda la hora del equipo aparte, como en el modo sin conexión.
 - Las lecturas entran como registros de temperatura con origen "sensor" (la carpeta las marca SENSOR). Si una sale de rango, se abre un desvío y se avisa; mientras siga abierto uno del mismo punto en las últimas 12 horas, no se abre otro.
 
-### Lectura de COAs con IA (`COA_IA_HABILITADA=true` y `ANTHROPIC_API_KEY`)
+### Lectura de COAs con IA (por planta, con su propia clave)
 - Botón "Leer los valores con IA" en la recepción y "Completar los valores con IA" en el portal del proveedor. Propone lote, vencimiento y los valores de la especificación; quien carga los revisa contra el certificado antes de guardar. `POST /api/coa/leer` no guarda el archivo.
 - Límite: 30 lecturas por hora por planta (tabla `coa_lecturas_ia`, que cuenta cada intento).
+
+### IA opcional con la clave de cada planta (desde 2026-12-12)
+Decisión de Ramiro: la IA no puede ser un gasto de Delta. Por eso no hay clave de IA global ni variable de respaldo.
+- En **Ajustes > IA de la planta** (solo DT o dueño) se carga una clave de API de Anthropic de la planta y se eligen las funciones: leer COAs y cargar planillas por foto. Las dos empiezan apagadas. Anthropic le cobra el uso a la cuenta de la planta.
+- Al guardar, Delta comprueba la clave con Anthropic (lista de modelos, sin gastar tokens), la cifra con AES-256-GCM (llave derivada de `IA_CLAVES_SECRETO`, atada al id de la planta) y la guarda en `plant_ia`. Al navegador solo vuelven los últimos 4 caracteres. Los logs nunca muestran la clave.
+- Sin clave o con la función apagada, el botón de IA no aparece y las rutas responden 403 con un aviso en español. Si la clave deja de servir o la cuenta se queda sin saldo, quien carga ve un aviso claro y sigue a mano.
+- Migración: `supabase/migrations/20261222_ia_clave_propia.sql` (idempotente). RLS: solo el DT o el dueño leen la fila, y nunca la columna cifrada; escribe solo el servidor. Sin la migración, la IA queda apagada en todas las plantas.
+- Variable: `IA_CLAVES_SECRETO` (32+ caracteres, solo servidor). Si se cambia, las claves guardadas dejan de leerse y cada planta tiene que cargarla de nuevo. Ya no se usan `ANTHROPIC_API_KEY`, `COA_IA_HABILITADA` ni `CARGA_FOTO_HABILITADA`.
 
 ### Avisos por WhatsApp
 Ya estaban programados (ver "Avisos por correo y WhatsApp"); siguen apagados hasta crear la cuenta en Meta y activar `AVISOS_WHATSAPP_HABILITADOS`.

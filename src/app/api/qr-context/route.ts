@@ -6,7 +6,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
 import { cartelReemplazado, MENSAJE_CARTEL_REEMPLAZADO } from "@/lib/puntos";
-import { cargaFotoHabilitada, coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
+import { portalProveedoresHabilitado } from "@/lib/flags";
+import { estadoIa } from "@/lib/ia-planta";
 import { coasPreviosPendientes, type CoaPrevio } from "@/lib/proveedores";
 
 export async function GET(req: Request) {
@@ -52,12 +53,14 @@ export async function GET(req: Request) {
   if (cp.control_type === "reception" && portalProveedoresHabilitado()) {
     coasPrevios = await coasPreviosPendientes(db, plant.id);
   }
+  // IA solo si la planta la activó con su propia clave.
+  const ia = await estadoIa(db, plant.id);
   return NextResponse.json({
     plant: { name: plant.name },
     checkpoint: cp,
     specs,
-    fotoHabilitada: cargaFotoHabilitada(),
+    fotoHabilitada: ia.foto,
     coasPrevios,
-    coaIa: cp.control_type === "reception" && coaIaHabilitada(),
+    coaIa: cp.control_type === "reception" && ia.coa,
   });
 }

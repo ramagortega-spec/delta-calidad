@@ -5,7 +5,8 @@
 import { plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
+import { portalProveedoresHabilitado } from "@/lib/flags";
+import { estadoIa } from "@/lib/ia-planta";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { clean, COA_MAX_BYTES, COA_TIPOS } from "@/lib/registros";
 import { linkProveedorVigente, MAX_COAS_POR_DIA } from "@/lib/proveedores";
@@ -50,7 +51,7 @@ export async function GET(req: Request) {
     vence: link.expires_at,
     especificaciones: propias.map((s) => ({ id: s.id, producto: s.product, parametros: s.parameters })),
     enviados: enviados ?? [],
-    iaHabilitada: coaIaHabilitada(),
+    iaHabilitada: (await estadoIa(db, link.plant_id)).coa,
   });
 }
 

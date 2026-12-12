@@ -3,7 +3,8 @@
 // Dos usos: el operario desde la recepción (firma del QR) o el proveedor desde su portal (token).
 import { MENSAJE_SOLO_LECTURA_OPERARIO, plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
-import { coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
+import { portalProveedoresHabilitado } from "@/lib/flags";
+import { clienteIaPlanta, errorParaLog, estadoIa, MENSAJE_COA_SIN_IA, mensajeErrorIa } from "@/lib/ia-planta";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
 import { clean, COA_MAX_BYTES } from "@/lib/registros";
@@ -14,7 +15,7 @@ import type { MaterialSpec } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MAX_POR_HORA = 30; // por planta: limita el costo
+const MAX_POR_HORA = 30; // por planta: cuida la cuenta de IA de la planta
 
 function tipoReal(buf: Buffer): MediaTypeCoa | null {
   if (buf.subarray(0, 4).toString("ascii") === "%PDF") return "application/pdf";
@@ -27,7 +28,6 @@ function tipoReal(buf: Buffer): MediaTypeCoa | null {
 const err = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(req: Request) {
-  if (!coaIaHabilitada()) return err("La lectura con IA no está habilitada. Cargá los valores a mano.", 403);
   const form = await req.formData().catch(() => null);
   if (!form) return err("Pedido inválido");
   const db = getSupabaseAdmin();
@@ -58,6 +58,9 @@ export async function POST(req: Request) {
     plantId = plant.id;
     origen = "operario";
   }
+
+  // La IA usa solo la clave de la planta. Sin clave o con la lectura apagada, no se llama a la IA.
+  if (!(await estadoIa(db, plantId)).coa) return err(MENSAJE_COA_SIN_IA, 403);
 
   const file = form.get("archivo");
   if (!(file instanceof Blob) || file.size === 0) return err("Adjuntá el certificado.");
@@ -90,7 +93,10 @@ export async function POST(req: Request) {
   }
 
   try {
+    const client = await clienteIaPlanta(db, plantId, "coa");
+    if (!client) return err(MENSAJE_COA_SIN_IA, 403);
     const { lectura, model } = await leerCoa({
+      client,
       base64: buf.toString("base64"),
       mediaType,
       parametros: spec?.parameters ?? [],
@@ -101,7 +107,9 @@ export async function POST(req: Request) {
   } catch (e) {
     await db.from("coa_lecturas_ia").insert({ plant_id: plantId, origen, modelo: null, ok: false });
     if (e instanceof LecturaCoaError) return err(e.message, 422);
-    console.error("coa/leer:", e);
+    const mensaje = mensajeErrorIa(e);
+    if (mensaje) return err(mensaje, 502);
+    console.error("coa/leer:", errorParaLog(e));
     return err("No se pudo leer el certificado. Cargá los valores a mano.", 502);
   }
 }
