@@ -2,6 +2,13 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-11 (plan gratis de Supabase)
+- **[Claude]** Arrancar sin cobrar sin perder dinero ni datos (pedido de Ramiro: "hay que buscar formas de no perder dinero"):
+  - **Fotos livianas** (`src/lib/comprimir-foto.ts`): evidencias de POES y CAPAs a ~100 KB (1280 px), COAs y planillas a ~150 KB (1600 px), con piso de resolución y calidad para que se lean. La foto de evidencia de CAPA desde el tablero antes subía sin comprimir. Interruptor `NEXT_PUBLIC_FOTOS_LIVIANAS=false`.
+  - **Base siempre activa**: consulta liviana al principio del cron diario para que Supabase no pause el proyecto.
+  - **Copia semanal fuera de Supabase** (`src/lib/respaldo-externo.ts`): con `RESPALDO_GITHUB_REPO` y `RESPALDO_GITHUB_TOKEN`, la copia del domingo también va comprimida a un repositorio privado de GitHub. Apagada sin esas variables.
+  - Sin migraciones.
+
 ## 2026-12-10 (activación en producción)
 - **[Antigravity]** Activación en producción completada (pasos 0–5 de `handoff-antigravity-activacion.md`):
   - Aplicadas migraciones en Supabase (`wklfomnnmpgnqdbhfsul`): seguridad QR+PIN, tablas de carga por foto (apagada por defecto) y login del DT con aislamiento RLS por planta.

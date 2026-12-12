@@ -8,6 +8,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import type { CapaSeverity, Checkpoint } from "@/lib/types";
 import { idDispositivo } from "@/lib/cola-sin-conexion";
+import { comprimirFoto } from "@/lib/comprimir-foto";
 
 type Confianza = "alta" | "media" | "baja";
 
@@ -95,22 +96,6 @@ function aFilaUI(cp: Checkpoint, r: Record<string, unknown>): FilaUI {
     corrective: s(r.corrective_action),
     notes: s(r.notes),
   };
-}
-
-/** Reduce la foto a máx. 2000 px y la pasa a JPEG: sube rápido con datos móviles y entra en el límite. */
-async function comprimir(file: File): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const escala = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * escala);
-    canvas.height = Math.round(bmp.height * escala);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
 }
 
 const input = "w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-emerald-500 focus:outline-none";
@@ -205,7 +190,7 @@ export default function CargaPorFotoPage() {
       fd.append("token", qrToken ?? "");
       fd.append("pin", pin);
       fd.append("dispositivo", idDispositivo());
-      fd.append("image", await comprimir(file), "planilla.jpg");
+      fd.append("image", await comprimirFoto(file, "documento"), "planilla.jpg");
       const res = await fetch("/api/planillas/extraer", { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as { error?: string; importId?: string; extraccion?: Extraccion };
       if (!res.ok || !data.importId || !data.extraccion) throw new Error(data.error || "No se pudo leer la foto.");
