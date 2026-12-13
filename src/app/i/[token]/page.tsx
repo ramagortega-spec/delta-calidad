@@ -20,7 +20,7 @@ import { listaMaestra, POE_BUCKET } from "@/lib/poe";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Delta · Carpeta para inspección",
+  title: "Carpeta para inspección",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

@@ -18,6 +18,13 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - API `POST /api/papel`, `GET /api/papel/[id]/foto`, `POST /api/papel/[id]/anular`. Exportación completa incluye la tabla y las fotos.
   - Migración `20261224_planillas_papel.sql` (tabla `planillas_papel`, solo agregar y anular una vez, RLS de lectura para miembros), probada en Postgres 16 local, sin aplicar. Usa `20261224` porque `20261223` es del PR #22.
 
+## 2026-12-12 (enlace privado para planillas)
+- **[Claude]** Registros sincronizados con Google Sheets y Excel (pedido de Ramiro: "me gustaria que implementes la opcion que sincronice los datos lo mas rapido posible"):
+  - Nueva sección **Ajustes > Planillas en vivo** (solo DT o dueño): generar, copiar, renovar y desactivar un enlace privado por planta, con la fórmula `=IMPORTDATA("...")` lista para Sheets e instrucciones para Excel (Datos > Desde la web). Aviso de que cualquiera con el enlace ve los datos.
+  - Nuevo endpoint público `/api/planilla/<token>.csv`: mismo contenido que el CSV de Auditoría (últimos 90 días, `?dias=N` hasta 365), separado por comas, sin caché. Token desconocido o renovado → 404. Límite de 120 pedidos por hora por planta (429).
+  - Las filas del CSV salen de una sola función (`src/lib/auditoria-csv.ts`) que usan la descarga de Auditoría y el enlace.
+  - El token se guarda solo como SHA-256 y se muestra una vez. Migración `20261223_enlace_planillas.sql` (tabla `plant_planilla_links`, función `usar_enlace_planilla`, RLS con permiso de columnas), sin aplicar. Sin variables nuevas.
+
 ## 2026-12-12 (IA con la clave de cada planta)
 - **[Claude]** La IA deja de ser un gasto de Delta (decisión de Ramiro: "no tenemos que poner cosas con IA si nos va a suponer un gasto extra, o a lo sumo que dejemos soporte para APIs pero que la paguen ellos su propia API"):
   - Nueva sección **Ajustes > IA de la planta** (solo DT o dueño): clave de API de Anthropic propia, comprobada al guardar, cifrada (AES-256-GCM, `IA_CLAVES_SECRETO`) y mostrada solo por sus últimos 4 caracteres. Interruptores por planta para leer COAs y para cargar planillas por foto, apagados por defecto.
@@ -30,6 +37,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Fotos livianas** (`src/lib/comprimir-foto.ts`): evidencias de POES y CAPAs a ~100 KB (1280 px), COAs y planillas a ~150 KB (1600 px), con piso de resolución y calidad para que se lean. La foto de evidencia de CAPA desde el tablero antes subía sin comprimir. Interruptor `NEXT_PUBLIC_FOTOS_LIVIANAS=false`.
   - **Base siempre activa**: consulta liviana al principio del cron diario para que Supabase no pause el proyecto.
   - **Copia semanal fuera de Supabase** (`src/lib/respaldo-externo.ts`): con `RESPALDO_GITHUB_REPO` y `RESPALDO_GITHUB_TOKEN`, la copia del domingo también va comprimida a un repositorio privado de GitHub. Apagada sin esas variables.
+
+## 2026-12-11 (prueba en producción)
+- **[Claude]** Arreglos tras recorrer las páginas públicas en producción:
+  - Títulos sin "Delta" repetido en el link del inspector (`/i`) y el portal de proveedores (`/p`); títulos propios en la carga por QR (`/c`, además sin indexar) y en la verificación (`/v`).
+  - Con la prueba gratis apagada, el pie dice "Sumá tu planta" y `/registro` se titula igual, en lugar de prometer una prueba gratis que no está abierta.
+  - El login enlaza a la página de inicio ("Conocé cómo funciona") en lugar de "Probala gratis".
   - Sin migraciones.
 
 ## 2026-12-10 (activación en producción)
