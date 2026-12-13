@@ -1,5 +1,6 @@
 // Cambio de estado de una CAPA. La base solo deja cambiar estado/seguimiento, nunca el reporte original.
 // Exige login y rol DT o dueño en la planta de la CAPA.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -24,6 +25,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
   if (!canWrite(member.role)) {
     return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
+  }
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), capa.plant_id);
+    if (bloqueo) return bloqueo;
   }
 
   if (status === "cerrada" && (!capa.root_cause || !capa.corrective_action)) {

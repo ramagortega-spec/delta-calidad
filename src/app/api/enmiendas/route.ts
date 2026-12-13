@@ -1,6 +1,7 @@
 // Enmiendas: el DT corrige un registro sin borrarlo. Se inserta un registro nuevo que
 // apunta al original (amends_id), con motivo obligatorio y el usuario que lo firma.
 // El original queda intacto (la base no permite UPDATE ni DELETE).
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
   const member = await getMembership(original.plant_id);
   if (!member) return fail("No tenés acceso a esta planta.", 403);
   if (!canWrite(member.role)) return fail("Tu usuario es de solo lectura.", 403);
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), original.plant_id);
+    if (bloqueo) return bloqueo;
+  }
 
   const signer = `${member.displayName} (enmienda)`;
   const notes = clean(body.notes) || null;

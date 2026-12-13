@@ -38,16 +38,14 @@ Abrir `http://localhost:3000`. Requiere `.env.local` con `NEXT_PUBLIC_SUPABASE_U
 ## Carga de planillas en papel por foto (IA)
 Desde el QR de cada equipo/sector, "¿Tenés la planilla en papel?" abre `/c/[plantSlug]/[qrCode]/foto`:
 1. El operario ingresa su PIN y saca una foto de la planilla (se comprime en el celular a máx. 2000 px).
-2. `POST /api/planillas/extraer` valida QR + PIN, guarda la imagen en el bucket privado `planillas` y Claude (`claude-opus-5-5`) la transcribe a filas. No crea registros.
+2. `POST /api/planillas/extraer` valida QR + PIN, guarda la imagen en el bucket privado `planillas` y Claude (`claude-opus-5-5`, con la clave de API de la planta) la transcribe a filas. No crea registros.
 3. El operario compara con la foto, corrige, quita o agrega filas y confirma con su PIN (`POST /api/planillas/confirmar`).
 4. Se guardan con `origin = 'foto'`, la fecha/hora y firma escritas en el papel (`paper_recorded_at`, `paper_operator_name`) y referencia a la foto (`photo_import_id`). `recorded_at` sigue siendo la hora del servidor. Fuera de rango y desvíos POES abren CAPA igual que la carga manual.
 
-**Apagada por defecto** (decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia). Con la variable sin definir, el botón no aparece y las rutas `/api/planillas/*` responden 403.
+**Apagada por defecto** (decisión 2026-12-10: la carga diaria es solo QR + PIN; la foto queda para contingencia). Cada planta la activa en Ajustes con su propia clave de IA (ver "IA opcional con la clave de cada planta"). Sin eso, el botón no aparece y `/api/planillas/extraer` responde 403.
 
-Para activarla:
-1. Aplicar `supabase/migrations/20261211_carga_foto.sql` (después de la de seguridad; se aplica igual aunque la función esté apagada, porque el login del DT depende de ella).
-2. Configurar `CARGA_FOTO_HABILITADA=true` y `ANTHROPIC_API_KEY` en `.env.local` y en Vercel (solo servidor).
-3. Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
+- La migración `supabase/migrations/20261211_carga_foto.sql` se aplica igual aunque la función esté apagada, porque el login del DT depende de ella.
+- Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
 
 ## Login del DT y aislamiento por planta (desde 2026-12-11)
 1. Aplicar `supabase/migrations/20261211_login_dt.sql` (después de `20261210_seguridad_carga.sql` y `20261211_carga_foto.sql`). A partir de ahí la clave pública no lee ningún dato: el tablero, los carteles y el PDF solo muestran las plantas del usuario logueado (RLS con `plant_members`).
@@ -195,9 +193,48 @@ Migración: `supabase/migrations/20261218_fase_3.sql` (idempotente, va después 
 - El equipo manda `POST /api/sensores/lecturas` con `Authorization: Bearer <clave>` y `{"temperatura": 3.8}`, o `{"lecturas": [{"id": "<uuid>", "temperatura": 3.8, "medidoEn": "<ISO>"}]}` para mandar varias (hasta 100 por envío y 500 por hora). Con `id` no se duplican; con `medidoEn` atrasado se guarda la hora del equipo aparte, como en el modo sin conexión.
 - Las lecturas entran como registros de temperatura con origen "sensor" (la carpeta las marca SENSOR). Si una sale de rango, se abre un desvío y se avisa; mientras siga abierto uno del mismo punto en las últimas 12 horas, no se abre otro.
 
-### Lectura de COAs con IA (`COA_IA_HABILITADA=true` y `ANTHROPIC_API_KEY`)
+### Lectura de COAs con IA (por planta, con su propia clave)
 - Botón "Leer los valores con IA" en la recepción y "Completar los valores con IA" en el portal del proveedor. Propone lote, vencimiento y los valores de la especificación; quien carga los revisa contra el certificado antes de guardar. `POST /api/coa/leer` no guarda el archivo.
 - Límite: 30 lecturas por hora por planta (tabla `coa_lecturas_ia`, que cuenta cada intento).
 
+### IA opcional con la clave de cada planta (desde 2026-12-12)
+Decisión de Ramiro: la IA no puede ser un gasto de Delta. Por eso no hay clave de IA global ni variable de respaldo.
+- En **Ajustes > IA de la planta** (solo DT o dueño) se carga una clave de API de Anthropic de la planta y se eligen las funciones: leer COAs y cargar planillas por foto. Las dos empiezan apagadas. Anthropic le cobra el uso a la cuenta de la planta.
+- Al guardar, Delta comprueba la clave con Anthropic (lista de modelos, sin gastar tokens), la cifra con AES-256-GCM (llave derivada de `IA_CLAVES_SECRETO`, atada al id de la planta) y la guarda en `plant_ia`. Al navegador solo vuelven los últimos 4 caracteres. Los logs nunca muestran la clave.
+- Sin clave o con la función apagada, el botón de IA no aparece y las rutas responden 403 con un aviso en español. Si la clave deja de servir o la cuenta se queda sin saldo, quien carga ve un aviso claro y sigue a mano.
+- Migración: `supabase/migrations/20261222_ia_clave_propia.sql` (idempotente). RLS: solo el DT o el dueño leen la fila, y nunca la columna cifrada; escribe solo el servidor. Sin la migración, la IA queda apagada en todas las plantas.
+- Variable: `IA_CLAVES_SECRETO` (32+ caracteres, solo servidor). Si se cambia, las claves guardadas dejan de leerse y cada planta tiene que cargarla de nuevo. Ya no se usan `ANTHROPIC_API_KEY`, `COA_IA_HABILITADA` ni `CARGA_FOTO_HABILITADA`.
+
 ### Avisos por WhatsApp
 Ya estaban programados (ver "Avisos por correo y WhatsApp"); siguen apagados hasta crear la cuenta en Meta y activar `AVISOS_WHATSAPP_HABILITADOS`.
+
+## Problemas de uso diario resueltos (desde 2026-12-11)
+Migración: `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, va después de `20261218_fase_3.sql`). Sin variables nuevas. El código funciona sin la migración: usa el bloqueo anterior y "Cambiar PIN" avisa que falta aplicarla.
+
+- **Bloqueo de PIN por teléfono**: 5 PIN equivocados en 15 minutos bloquean solo ese teléfono por 15 minutos; la planta entera se bloquea recién con 20 en 15 minutos. Antes, 10 errores de cualquiera frenaban la carga de todos. El navegador genera un id al azar por teléfono; la base guarda solo una huella (SHA-256 recortado del id y la IP), nunca la IP. El mensaje dice qué quedó bloqueado y qué hacer.
+- **Cambiar PIN** (Ajustes > Operarios): si un operario olvida o comparte su PIN, el DT o el dueño le asigna uno nuevo. Sigue siendo el mismo operario, con su historial; queda la fecha y quién lo cambió (`operators.pin_changed_at`, `pin_changed_by`).
+- **Registros sin señal rechazados**: si al subir un registro guardado sin señal el servidor lo rechaza (por ejemplo, PIN equivocado), el operario ingresa su PIN y lo sube de nuevo, con la misma hora del teléfono, sin volver a cargarlo. Lo que pasó más de 72 horas en el teléfono sigue sin poder subirse.
+- **Pantalla del operario**: la pantalla de "Registro guardado" ya no ofrece "Ver tablero" a quien no tiene usuario; aviso de valor sospechoso cuando una temperatura está a más de 10 °C del rango (por ejemplo, 45 en vez de 4,5); mensajes claros para PIN incorrecto, bloqueo y cartel de un punto dado de baja.
+
+## Mejora continua (desde 2026-12-11)
+Migración: `supabase/migrations/20261220_mejoras_continuas.sql` (idempotente, va después de `20261219_pin_por_telefono.sql`). Sin la migración todo sigue andando: lo nuevo no aparece o avisa que falta aplicarla.
+
+- **Corregir o anular recepciones y registros BPM**: botón "Corregir" en el tablero (DT o dueño). Se corrigen los datos (lote, vencimiento, cantidad, temperatura, decisión) o se anula el registro cargado por error, siempre con motivo y firma. El original no se toca: la corrección queda aparte (tabla `record_corrections`, solo agregar) y la carpeta, el CSV, el enlace del inspector y los documentos emitidos muestran el valor vigente con quién lo cambió, cuándo y por qué. Lo anulado no cuenta en el informe ni en "Qué falta". Los documentos nuevos usan la versión 4 del hash (incluye las correcciones); los emitidos antes se siguen verificando con su versión.
+- **Aviso de CAPAs vencidas**: el cron diario avisa el día siguiente al vencimiento y después cada lunes. Quien recibe el recordatorio diario ve todas las vencidas; quien recibe desvíos, solo las que tiene a su nombre. Por WhatsApp necesita una plantilla aprobada en Meta y `WHATSAPP_PLANTILLA_CAPAS` (dos parámetros: planta y lista); sin ella sale solo por correo.
+- **Reemplazar un cartel QR** (Ajustes > Puntos de control): para un cartel perdido o robado. El punto recibe un código nuevo y el cartel viejo deja de servir; quien lo escanea ve que el cartel fue reemplazado. El historial del punto no cambia. Los registros sin señal hechos con el cartel viejo quedan rechazados en ese teléfono.
+- **Registros pendientes en los teléfonos**: cada teléfono avisa cuántos registros tiene guardados sin señal (o rechazados) y desde cuándo. El tablero los muestra por teléfono y se pone en ámbar si hay rechazados o algo con más de 48 horas (a las 72 ya no se acepta). Un teléfono sin señal no puede avisar: la tarjeta dice cuándo informó por última vez. Los teléfonos reintentan subir cada minuto y al volver a la pantalla.
+- **Copia semanal automática** (`RESPALDO_SEMANAL=true`): los domingos el cron guarda la exportación completa de cada planta en el bucket privado `respaldos` y deja las últimas 12. Se descargan desde Ajustes, debajo de "Exportar todo". El plan gratis de Supabase no hace respaldos propios: ver "Plan gratis de Supabase" para guardar la copia también afuera.
+
+## Fin de la prueba gratis y comentarios (desde 2026-12-11)
+Migración: `supabase/migrations/20261221_fin_prueba_y_comentarios.sql` (idempotente, va después de `20261220_mejoras_continuas.sql`).
+
+- **Fin de la prueba** (decisión de Ramiro, 2026-12-11): al terminar la prueba hay **7 días de gracia** en los que se sigue cargando, con una franja ámbar en el panel. Después, si la planta no contrató, queda en **solo lectura**: se ve todo, se exporta, se emiten documentos y se crean enlaces para el inspector, pero no se cargan ni cambian registros (QR, foto de planilla, sensores, portal de proveedores, CAPAs, enmiendas, correcciones, bitácora, lotes). La pantalla del operario muestra "Esta planta no puede cargar registros por ahora". Al contratar, vuelve a cargar enseguida. Rige solo para plantas con `prueba_hasta` y sin el plan activo; las plantas dadas de alta a mano no cambian. Interruptor de emergencia: `PRUEBA_SOLO_LECTURA=false`.
+- **Aviso por correo** al DT y al dueño 7 días y 1 día antes de que termine la prueba (cron diario, solo con el correo encendido). Cada aviso queda en `plan_eventos` con origen `aviso`, para no repetirlo.
+- **Comentarios**: botón de mensaje en la barra del panel y "¿Algo no anda o tenés una idea?" al pie de la pantalla del operario. Se elige el tipo (algo no anda, idea, otro) y se escribe. Se guardan en la tabla `comentarios` (solo agregar, sin acceso de los usuarios) y se leen en `/comentarios`, solo con un correo de `COMENTARIOS_ADMIN_EMAILS`. Si el correo está encendido, cada comentario llega a `COMENTARIOS_CORREO` (o a `CONTACTO_EMAIL`). Límite: 10 por hora por usuario y 20 por hora por planta desde el QR.
+
+## Plan gratis de Supabase (desde 2026-12-11)
+Delta arranca sin cobrar, así que se queda en el plan gratis de Supabase (500 MB de base, 1 GB de archivos, sin respaldos, se pausa tras una semana con poca actividad). Sin migraciones.
+
+- **Fotos livianas**: el teléfono achica cada foto antes de subirla. Evidencias (POES y CAPAs): hasta 1280 px, buscando unos 100 KB. COAs y planillas por foto: hasta 1600 px, buscando unos 150 KB para que se lea la letra chica. Nunca baja de 960 px (evidencia) o 1200 px (documento) ni de calidad JPEG 0,5; si no llega al peso, sube la versión más liviana que probó. Los PDF pasan tal cual. Antes eran unos 400 a 800 KB por foto. Interruptor: `NEXT_PUBLIC_FOTOS_LIVIANAS=false` vuelve a lo anterior (pide redeploy). Las fotos ya subidas no cambian. Sin señal, un registro con foto sigue sin poder guardarse en el teléfono.
+- **Base siempre activa**: el cron diario hace una consulta liviana a la base antes de todo lo demás (`baseActiva` en la respuesta). Necesita `CRON_SECRET` en Vercel; sin él el cron no corre. Supabase avisa por correo una semana antes de pausar.
+- **Copia semanal fuera de Supabase**: con `RESPALDO_SEMANAL=true`, `RESPALDO_GITHUB_REPO` (`usuario/repositorio`, privado) y `RESPALDO_GITHUB_TOKEN` (token fine-grained solo para ese repositorio, permiso Contents: Read and write), la copia de cada domingo se sube también a GitHub como `<planta>/<AAAA-MM-DD>.json.gz`. Se intenta aunque falle el bucket de Supabase. Guarda los registros y la lista de archivos con su SHA-256, no las fotos ni los PDF. Sin las dos variables, no hace nada.

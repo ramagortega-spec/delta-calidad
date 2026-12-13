@@ -23,7 +23,7 @@ interface AvisoReciente {
   id: string;
   destinatario_id: string;
   canal: "correo" | "whatsapp";
-  kind: "desvio" | "recordatorio";
+  kind: "desvio" | "recordatorio" | "capas_vencidas";
   status: "pendiente" | "enviado" | "error" | "omitido";
   error: string | null;
   created_at: string;
@@ -217,7 +217,7 @@ export function Avisos({ plantId, canWrite }: { plantId: string; canWrite: boole
           </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={form.recordatorio} onChange={(e) => setForm({ ...form, recordatorio: e.target.checked })} />
-            Recordatorio a las 16 h de lo que falta cargar (solo si falta algo)
+            Recordatorio a las 16 h de lo que falta cargar y de las CAPAs vencidas (solo si hay algo)
           </label>
           <div className="flex gap-2 sm:col-span-2">
             <button disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
@@ -305,7 +305,7 @@ export function Avisos({ plantId, canWrite }: { plantId: string; canWrite: boole
             {ultimos.map((a) => (
               <li key={a.id} className="flex flex-wrap justify-between gap-2 px-4 py-2 text-xs">
                 <span>
-                  {formatDateTimeAR(a.created_at)} · {a.kind === "desvio" ? "Desvío" : "Recordatorio"} a {nombre(a.destinatario_id)} por{" "}
+                  {formatDateTimeAR(a.created_at)} · {a.kind === "desvio" ? "Desvío" : a.kind === "capas_vencidas" ? "CAPAs vencidas" : "Recordatorio"} a {nombre(a.destinatario_id)} por{" "}
                   {a.canal === "correo" ? "correo" : "WhatsApp"}
                 </span>
                 <span className={a.status === "error" ? "text-red-700" : a.status === "enviado" ? "text-emerald-700" : "text-slate-500"}>

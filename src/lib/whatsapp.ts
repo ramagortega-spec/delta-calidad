@@ -23,6 +23,8 @@ export function whatsappHabilitado(): boolean {
 export const PLANTILLAS = {
   desvio: () => envVar("WHATSAPP_PLANTILLA_DESVIO") || "delta_desvio",
   recordatorio: () => envVar("WHATSAPP_PLANTILLA_RECORDATORIO") || "delta_recordatorio",
+  /** CAPAs vencidas: [planta, lista]. Sin plantilla aprobada en Meta solo se avisa por correo. */
+  capas: () => envVar("WHATSAPP_PLANTILLA_CAPAS") || null,
 };
 
 /**

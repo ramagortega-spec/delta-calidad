@@ -7,6 +7,13 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cumplimiento, diaAR, frecuencia } from "@/lib/agenda";
 import { esBpm } from "@/lib/bpm";
+import {
+  estaAnulado,
+  porRegistro,
+  recepcionVigente,
+  traerCorrecciones,
+  type Correccion,
+} from "@/lib/correcciones";
 import type {
   BpmLog,
   Capa,
@@ -45,6 +52,8 @@ export interface Registros {
   activities: DtActivity[];
   /** Registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets). */
   bpm: BpmLog[];
+  /** Correcciones de recepciones y BPM hechas hasta el corte (versión 4 del hash). */
+  correcciones?: Correccion[];
 }
 
 /** Tabla que todavía no existe (migración sin aplicar): Postgres 42P01 o PostgREST PGRST205. */
@@ -143,6 +152,10 @@ export async function recolectar(
   const poes = poesRows.filter((p) => !p.amends_id && enRango(momento(p)));
   const tempIds = new Set(temps.map((t) => t.id));
   const poesIds = new Set(poes.map((p) => p.id));
+  const [corrRec, corrBpm] = await Promise.all([
+    traerCorrecciones(db, "reception_logs", receptions.map((x) => x.id), corte),
+    traerCorrecciones(db, "bpm_logs", bpm.map((x) => x.id), corte),
+  ]);
   return {
     checkpoints,
     temps,
@@ -153,14 +166,16 @@ export async function recolectar(
     capas,
     activities,
     bpm,
+    correcciones: [...corrRec, ...corrBpm],
   };
 }
 
 /**
  * Versión del hash que usan los documentos nuevos. La 2 suma el COA de cada recepción; la 3, los
- * registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets).
+ * registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets); la 4, las correcciones
+ * de recepciones y BPM.
  */
-export const HASH_VERSION = 3;
+export const HASH_VERSION = 4;
 
 /**
  * Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra).
@@ -198,6 +213,10 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
     b.max_allowed, b.conforme, b.fallas, b.resumen, b.firmas, b.notes, b.recorded_at,
   ];
   const conBpm = version >= 3;
+  const conCorrecciones = version >= 4;
+  const corr = (c: Correccion) => [
+    c.id, c.source, c.record_id, c.anula, c.campos, c.reason, c.created_by, c.created_by_name, c.created_at,
+  ];
   const canon = JSON.stringify({
     v: version,
     temps: porId(r.temps).map(temp),
@@ -208,10 +227,12 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
     capas: porId(r.capas).map(capa),
     activities: porId(r.activities).map(act),
     ...(conBpm ? { bpm: porId(r.bpm ?? []).map(bpm) } : {}),
+    ...(conCorrecciones ? { correcciones: porId(r.correcciones ?? []).map(corr) } : {}),
   });
   const cantidad =
     r.temps.length + r.tempAmends.length + r.poes.length + r.poesAmends.length +
-    r.receptions.length + r.capas.length + r.activities.length + (conBpm ? (r.bpm ?? []).length : 0);
+    r.receptions.length + r.capas.length + r.activities.length + (conBpm ? (r.bpm ?? []).length : 0) +
+    (conCorrecciones ? (r.correcciones ?? []).length : 0);
   return { hash: createHash("sha256").update(canon).digest("hex"), cantidad };
 }
 
@@ -247,6 +268,12 @@ export interface Resumen {
  */
 export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasActuales: Capa[]): Resumen {
   const hoy = diaAR(new Date());
+  // Recepciones y BPM: se aplican las correcciones y los anulados no cuentan.
+  const corr = porRegistro(r.correcciones ?? []);
+  const recs = r.receptions
+    .filter((x) => !estaAnulado(corr.get(x.id)))
+    .map((x) => recepcionVigente(x, corr.get(x.id)));
+  const bpms = (r.bpm ?? []).filter((x) => !estaAnulado(corr.get(x.id)));
   const tempVigente = new Map<string, TemperatureLog>();
   for (const a of [...r.tempAmends].sort((x, y) => (x.recorded_at < y.recorded_at ? -1 : 1))) {
     tempVigente.set(a.amends_id!, a);
@@ -275,11 +302,11 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
         momentos = xs.map(momento);
         desvios = xs.filter((p) => !pVig(p).all_passed).length;
       } else if (cp.control_type === "reception") {
-        const xs = r.receptions.filter((x) => x.checkpoint_id === cp.id);
+        const xs = recs.filter((x) => x.checkpoint_id === cp.id);
         momentos = xs.map((x) => x.recorded_at);
         desvios = xs.filter(recConObs).length;
       } else if (esBpm(cp.control_type)) {
-        const xs = (r.bpm ?? []).filter((x) => x.checkpoint_id === cp.id);
+        const xs = bpms.filter((x) => x.checkpoint_id === cp.id);
         momentos = xs.map((x) => x.recorded_at);
         desvios = xs.filter((x) => !x.conforme).length;
       }
@@ -311,13 +338,13 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
     temperaturas: { total: r.temps.length, fueraDeRango: r.temps.filter((t) => tVig(t).is_out_of_range).length },
     poes: { total: r.poes.length, conObservaciones: r.poes.filter((p) => !pVig(p).all_passed).length },
     recepciones: {
-      total: r.receptions.length,
-      rechazadas: r.receptions.filter((x) => !x.accepted).length,
-      conObservaciones: r.receptions.filter((x) => x.accepted && recConObs(x)).length,
-      sinCoa: r.receptions.filter((x) => x.coa_status === "falta").length,
-      coaFueraEspec: r.receptions.filter((x) => x.coa_out_of_spec).length,
+      total: recs.length,
+      rechazadas: recs.filter((x) => !x.accepted).length,
+      conObservaciones: recs.filter((x) => x.accepted && recConObs(x)).length,
+      sinCoa: recs.filter((x) => x.coa_status === "falta").length,
+      coaFueraEspec: recs.filter((x) => x.coa_out_of_spec).length,
     },
-    bpm: { total: (r.bpm ?? []).length, noConformes: (r.bpm ?? []).filter((x) => !x.conforme).length },
+    bpm: { total: bpms.length, noConformes: bpms.filter((x) => !x.conforme).length },
     capas: {
       abiertasEnPeriodo: r.capas.length,
       cerradasEnPeriodo: capasActuales.filter(
@@ -326,7 +353,7 @@ export function resumir(r: Registros, desdeDia: string, hastaDia: string, capasA
       abiertasHoy: capasActuales.filter((c) => c.status !== "cerrada").length,
       vencidas: capasActuales.filter((c) => c.status !== "cerrada" && c.due_date && c.due_date < hoy).length,
     },
-    enmiendas: r.tempAmends.length + r.poesAmends.length,
+    enmiendas: r.tempAmends.length + r.poesAmends.length + corr.size,
     actividadesDt: r.activities.length,
   };
 }

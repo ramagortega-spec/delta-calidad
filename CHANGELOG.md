@@ -2,6 +2,26 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-12 (enlace privado para planillas)
+- **[Claude]** Registros sincronizados con Google Sheets y Excel (pedido de Ramiro: "me gustaria que implementes la opcion que sincronice los datos lo mas rapido posible"):
+  - Nueva sección **Ajustes > Planillas en vivo** (solo DT o dueño): generar, copiar, renovar y desactivar un enlace privado por planta, con la fórmula `=IMPORTDATA("...")` lista para Sheets e instrucciones para Excel (Datos > Desde la web). Aviso de que cualquiera con el enlace ve los datos.
+  - Nuevo endpoint público `/api/planilla/<token>.csv`: mismo contenido que el CSV de Auditoría (últimos 90 días, `?dias=N` hasta 365), separado por comas, sin caché. Token desconocido o renovado → 404. Límite de 120 pedidos por hora por planta (429).
+  - Las filas del CSV salen de una sola función (`src/lib/auditoria-csv.ts`) que usan la descarga de Auditoría y el enlace.
+  - El token se guarda solo como SHA-256 y se muestra una vez. Migración `20261223_enlace_planillas.sql` (tabla `plant_planilla_links`, función `usar_enlace_planilla`, RLS con permiso de columnas), sin aplicar. Sin variables nuevas.
+
+## 2026-12-12 (IA con la clave de cada planta)
+- **[Claude]** La IA deja de ser un gasto de Delta (decisión de Ramiro: "no tenemos que poner cosas con IA si nos va a suponer un gasto extra, o a lo sumo que dejemos soporte para APIs pero que la paguen ellos su propia API"):
+  - Nueva sección **Ajustes > IA de la planta** (solo DT o dueño): clave de API de Anthropic propia, comprobada al guardar, cifrada (AES-256-GCM, `IA_CLAVES_SECRETO`) y mostrada solo por sus últimos 4 caracteres. Interruptores por planta para leer COAs y para cargar planillas por foto, apagados por defecto.
+  - La lectura de COAs (`/api/coa/leer`) y la carga por foto (`/api/planillas/extraer`) usan solo la clave de la planta. Se quitó toda lectura de `ANTHROPIC_API_KEY` y los interruptores globales `COA_IA_HABILITADA` y `CARGA_FOTO_HABILITADA`.
+  - Errores de la cuenta de IA de la planta (clave inválida, sin saldo, límite) con aviso en español; los logs no muestran claves.
+  - Migración `20261222_ia_clave_propia.sql` (tabla `plant_ia`, función `is_plant_admin`, RLS con permiso de columnas), sin aplicar.
+
+## 2026-12-11 (plan gratis de Supabase)
+- **[Claude]** Arrancar sin cobrar sin perder dinero ni datos (pedido de Ramiro: "hay que buscar formas de no perder dinero"):
+  - **Fotos livianas** (`src/lib/comprimir-foto.ts`): evidencias de POES y CAPAs a ~100 KB (1280 px), COAs y planillas a ~150 KB (1600 px), con piso de resolución y calidad para que se lean. La foto de evidencia de CAPA desde el tablero antes subía sin comprimir. Interruptor `NEXT_PUBLIC_FOTOS_LIVIANAS=false`.
+  - **Base siempre activa**: consulta liviana al principio del cron diario para que Supabase no pause el proyecto.
+  - **Copia semanal fuera de Supabase** (`src/lib/respaldo-externo.ts`): con `RESPALDO_GITHUB_REPO` y `RESPALDO_GITHUB_TOKEN`, la copia del domingo también va comprimida a un repositorio privado de GitHub. Apagada sin esas variables.
+
 ## 2026-12-11 (prueba en producción)
 - **[Claude]** Arreglos tras recorrer las páginas públicas en producción:
   - Títulos sin "Delta" repetido en el link del inspector (`/i`) y el portal de proveedores (`/p`); títulos propios en la carga por QR (`/c`, además sin indexar) y en la verificación (`/v`).
@@ -144,3 +164,29 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Encabezados de seguridad (HSTS, nosniff, sin iframes de terceros, cámara solo para el propio sitio).
   - Barra del panel con etiquetas accesibles, acceso a "Mi cuenta" y desplazamiento horizontal en el celular. El atajo "Tablero" de la pantalla del QR solo aparece con sesión iniciada.
   - Sin migraciones.
+
+## 2026-12-11 (problemas de uso diario)
+- **[Claude]** Pedido de Ramiro: "Pensemos problemas que podrían ocurrirle a los usuarios, posibles soluciones y apliquemos las mejores".
+  - Migración `supabase/migrations/20261219_pin_por_telefono.sql` (idempotente, probada en Postgres 16 local, incluida la segunda corrida): `pin_attempts.origen`, función `verificar_pin_operario` (bloqueo por teléfono con 5 fallos y por planta con 20, en 15 minutos) y `cambiar_pin_operario` (mismo operario, guarda `pin_changed_at` y `pin_changed_by`). Solo `service_role` las ejecuta.
+  - `src/lib/pin.ts`: verificación compartida por la carga QR, la carga por foto y las firmas de capacitación. Si la migración no está aplicada, usa `verify_operator_pin`.
+  - Ajustes > Operarios: "Cambiar PIN".
+  - Pantalla del operario: reintento con PIN de registros sin señal rechazados, sin "Ver tablero" para operarios, aviso de temperatura sospechosa y mensajes de error más claros.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (mejora continua)
+- **[Claude]** Segunda tanda de mejoras de uso diario (depende de la tanda "problemas de uso diario"):
+  - Migración `supabase/migrations/20261220_mejoras_continuas.sql` (idempotente): tabla `record_corrections` (correcciones y anulaciones de recepciones y BPM, solo agregar, hora del servidor, valida que el registro sea de la misma planta), tipo de aviso `capas_vencidas`, `checkpoints.qr_anteriores`, tabla `colas_telefonos` y bucket privado `respaldos`. Probada dos veces seguidas en Postgres 16 local.
+  - Corregir o anular recepciones y registros BPM con motivo y firma; el tablero, la carpeta, el CSV, el enlace del inspector, "Qué falta" y los documentos usan el valor vigente. Hash de documentos versión 4.
+  - Aviso de CAPAs vencidas en el cron diario (al día siguiente del vencimiento y los lunes); WhatsApp con `WHATSAPP_PLANTILLA_CAPAS`.
+  - "Reemplazar cartel" en Ajustes > Puntos: código nuevo, el viejo responde 410 con un mensaje claro.
+  - Tarjeta de registros pendientes en los teléfonos (`POST /api/cola-estado`, guarda una huella del teléfono, no el id); reintento cada minuto y al volver a la pantalla.
+  - Copia semanal automática (`RESPALDO_SEMANAL=true`), lista y descarga en Ajustes (`GET /api/respaldos`). La exportación pasa a `src/lib/exportar.ts`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-11 (fin de la prueba y comentarios)
+- **[Claude]** Decisión de Ramiro sobre el fin de la prueba y pedido de comentarios:
+  - Migración `supabase/migrations/20261221_fin_prueba_y_comentarios.sql` (idempotente, probada dos veces en Postgres 16 local): `plan_eventos` acepta origen `aviso`; tabla `comentarios` (solo agregar, solo service role).
+  - 7 días de gracia y después solo lectura (`src/lib/plan-acceso.ts` y `plan-acceso-servidor.ts`); bloqueo 402 en las APIs que cargan o cambian registros; franja ámbar y texto en Plan. `PRUEBA_SOLO_LECTURA=false` lo apaga.
+  - Correo al DT y al dueño 7 días y 1 día antes del fin de la prueba (`src/lib/aviso-prueba.ts`, en el cron diario).
+  - Comentarios desde el panel y la pantalla del operario (`POST /api/comentarios`), lista en `/comentarios` para `COMENTARIOS_ADMIN_EMAILS`, aviso a `COMENTARIOS_CORREO`.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.

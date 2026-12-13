@@ -20,6 +20,15 @@ import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { usePlant } from "@/components/PlantProvider";
 import { AmendmentForm } from "@/components/AmendmentForm";
+import { CorreccionForm, ListaCorrecciones } from "@/components/CorreccionForm";
+import { ColasTelefonos } from "@/components/ColasTelefonos";
+import {
+  estaAnulado,
+  porRegistro,
+  recepcionVigente,
+  traerCorrecciones,
+  type Correccion,
+} from "@/lib/correcciones";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 import { formatDateTimeAR, isToday, momentoControl, ordenPuntos } from "@/lib/format";
 import { PERIOD_LABEL, estadoPunto } from "@/lib/agenda";
@@ -54,6 +63,8 @@ export default function DashboardPage() {
   const [tempAmend, setTempAmend] = useState<Map<string, TemperatureLog>>(new Map());
   const [poesAmend, setPoesAmend] = useState<Map<string, PoesLog>>(new Map());
   const [amending, setAmending] = useState<string | null>(null);
+  const [correcciones, setCorrecciones] = useState<Map<string, Correccion[]>>(new Map());
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
   const [qrTokens, setQrTokens] = useState<Record<string, string>>({});
   const [qrTokenError, setQrTokenError] = useState<string | null>(null);
 
@@ -117,7 +128,19 @@ export default function DashboardPage() {
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setMomentos(momentosRes);
       // Igual con los registros BPM si la migración de la fase 1 no se aplicó.
-      setBpmLogs(bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]));
+      const bpms = bpmRes.error ? [] : ((bpmRes.data ?? []) as BpmLog[]);
+      setBpmLogs(bpms);
+      // Correcciones de recepciones y BPM (sin la migración 20261220 la lista queda vacía).
+      try {
+        const recs = recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]);
+        const [cr, cb] = await Promise.all([
+          traerCorrecciones(supabase, "reception_logs", recs.map((x) => x.id)),
+          traerCorrecciones(supabase, "bpm_logs", bpms.map((x) => x.id)),
+        ]);
+        setCorrecciones(porRegistro([...cr, ...cb]));
+      } catch {
+        setCorrecciones(new Map());
+      }
 
       const temps = (tempRes.data ?? []) as TemperatureLog[];
       const poes = (poesRes.data ?? []) as PoesLog[];
@@ -162,7 +185,20 @@ export default function DashboardPage() {
   const effPoes = (p: PoesLog) => poesAmend.get(p.id) ?? p;
   const tempsToday = tempLogs.filter((t) => isToday(momentoControl(t)));
   const poesToday = poesLogs.filter((p) => isToday(momentoControl(p)));
-  const recsToday = recepciones.filter((r) => isToday(r.recorded_at)).length;
+  const recsToday = recepciones.filter((r) => isToday(r.recorded_at) && !estaAnulado(correcciones.get(r.id))).length;
+  const sumarCorreccion = (c: Correccion) => {
+    setCorrecciones((prev) => new Map(prev).set(c.record_id, [...(prev.get(c.record_id) ?? []), c]));
+    setCorrigiendo(null);
+  };
+  const botonCorregir = (id: string) =>
+    canWrite && corrigiendo !== id && !estaAnulado(correcciones.get(id)) ? (
+      <button
+        onClick={() => setCorrigiendo(id)}
+        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+      >
+        <PencilLine className="h-3 w-3" /> Corregir
+      </button>
+    ) : null;
   const alertsCount = tempLogs.filter((t) => effTemp(t).is_out_of_range).length;
   const openCapas = capas.filter((c) => c.status !== "cerrada");
 
@@ -230,6 +266,8 @@ export default function DashboardPage() {
             hayRegistros={tempLogs.length + poesLogs.length + recepciones.length + bpmLogs.length > 0}
           />
         )}
+
+        {plant && !loading && !error && <ColasTelefonos plantId={plant.id} />}
 
         {/* KPIs rápidos */}
         <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -671,10 +709,14 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {recepciones.map((r) => {
+                    {recepciones.map((orig) => {
+                      const cs = correcciones.get(orig.id);
+                      const anulado = estaAnulado(cs);
+                      const r = recepcionVigente(orig, cs);
                       const fallas = fallasRecepcion(r);
                       return (
-                        <tr key={r.id}>
+                        <Fragment key={orig.id}>
+                        <tr className={anulado ? "bg-slate-50 text-slate-500" : ""}>
                           <td className="whitespace-nowrap py-2.5 pr-4 text-slate-600">{formatDateTimeAR(r.recorded_at)}</td>
                           <td className="py-2.5 pr-4">
                             <span className="font-medium text-slate-900">{r.product}</span>
@@ -697,7 +739,9 @@ export default function DashboardPage() {
                             )}
                           </td>
                           <td className="py-2.5 pr-4">
-                            {r.accepted ? (
+                            {anulado ? (
+                              <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Anulada</span>
+                            ) : r.accepted ? (
                               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Aceptada</span>
                             ) : (
                               <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700" title={r.rejection_reason ?? ""}>
@@ -705,8 +749,29 @@ export default function DashboardPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-2.5 text-slate-700">{r.operator_name}</td>
+                          <td className="py-2.5 text-slate-700">
+                            {r.operator_name}
+                            <span className="block">{botonCorregir(orig.id)}</span>
+                          </td>
                         </tr>
+                        {(Boolean(cs?.length) || corrigiendo === orig.id) && (
+                          <tr>
+                            <td colSpan={8} className="pb-2.5">
+                              <ListaCorrecciones lista={cs} />
+                              {corrigiendo === orig.id && (
+                                <div className="mt-2">
+                                  <CorreccionForm
+                                    tipo="recepcion"
+                                    vigente={r}
+                                    onCancel={() => setCorrigiendo(null)}
+                                    onDone={sumarCorreccion}
+                                  />
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       );
                     })}
                     {recepciones.length === 0 && (
@@ -725,6 +790,22 @@ export default function DashboardPage() {
               <TablaBpm
                 logs={bpmLogs}
                 puntos={checkpointById}
+                correcciones={correcciones}
+                accion={(l) => (
+                  <>
+                    {botonCorregir(l.id)}
+                    {corrigiendo === l.id && (
+                      <div className="mt-2">
+                        <CorreccionForm
+                          tipo="bpm"
+                          vigente={l}
+                          onCancel={() => setCorrigiendo(null)}
+                          onDone={sumarCorreccion}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
                 vacio="Sin registros. Agregá en Ajustes un punto de control de plagas, agua, calibración, capacitación, alérgenos o carnets."
               />
             )}

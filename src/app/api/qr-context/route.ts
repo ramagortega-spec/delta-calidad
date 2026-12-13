@@ -1,10 +1,13 @@
 // Datos mínimos para la pantalla del operario: valida la firma del QR y devuelve solo
 // el nombre de la planta y la configuración del punto de control. Sin login (el operario
 // no tiene usuario); la clave pública ya no puede leer tablas.
+import { MENSAJE_SOLO_LECTURA_OPERARIO, plantaSoloLectura } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifyQr } from "@/lib/qr-token";
-import { cargaFotoHabilitada, coaIaHabilitada, portalProveedoresHabilitado } from "@/lib/flags";
+import { cartelReemplazado, MENSAJE_CARTEL_REEMPLAZADO } from "@/lib/puntos";
+import { portalProveedoresHabilitado } from "@/lib/flags";
+import { estadoIa } from "@/lib/ia-planta";
 import { coasPreviosPendientes, type CoaPrevio } from "@/lib/proveedores";
 
 export async function GET(req: Request) {
@@ -20,6 +23,9 @@ export async function GET(req: Request) {
   const db = getSupabaseAdmin();
   const { data: plant } = await db.from("plants").select("id, name").eq("slug", plantSlug).single();
   if (!plant) return NextResponse.json({ error: "Planta no encontrada." }, { status: 404 });
+  if (await plantaSoloLectura(db, plant.id)) {
+    return NextResponse.json({ error: MENSAJE_SOLO_LECTURA_OPERARIO, soloLectura: true }, { status: 402 });
+  }
   const { data: cp } = await db
     .from("checkpoints")
     .select("id, plant_id, qr_code, name, control_type, min_temp, max_temp, checklist_items, daily_target, active")
@@ -27,7 +33,10 @@ export async function GET(req: Request) {
     .eq("qr_code", qrCode)
     .eq("active", true)
     .single();
-  if (!cp) return NextResponse.json({ error: "Punto de control QR no encontrado." }, { status: 404 });
+  if (!cp && (await cartelReemplazado(db, plant.id, qrCode))) {
+    return NextResponse.json({ error: MENSAJE_CARTEL_REEMPLAZADO }, { status: 410 });
+  }
+  if (!cp) return NextResponse.json({ error: "Este punto de control fue dado de baja o cambió de código. Avisale al encargado de calidad para que retire o cambie el cartel." }, { status: 404 });
   // Para recepción: productos con especificación (qué COA exige y con qué límites).
   let specs: unknown[] = [];
   if (cp.control_type === "reception") {
@@ -44,12 +53,14 @@ export async function GET(req: Request) {
   if (cp.control_type === "reception" && portalProveedoresHabilitado()) {
     coasPrevios = await coasPreviosPendientes(db, plant.id);
   }
+  // IA solo si la planta la activó con su propia clave.
+  const ia = await estadoIa(db, plant.id);
   return NextResponse.json({
     plant: { name: plant.name },
     checkpoint: cp,
     specs,
-    fotoHabilitada: cargaFotoHabilitada(),
+    fotoHabilitada: ia.foto,
     coasPrevios,
-    coaIa: cp.control_type === "reception" && coaIaHabilitada(),
+    coaIa: cp.control_type === "reception" && ia.coa,
   });
 }

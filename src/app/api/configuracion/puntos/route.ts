@@ -1,17 +1,19 @@
 // Alta y edición de puntos de control desde el panel (antes se hacía por SQL).
-// Exige rol DT o dueño. El tipo y el código del QR no cambian una vez creados: los registros y
-// los carteles impresos dependen de ellos. Los puntos no se borran: se desactivan.
+// Exige rol DT o dueño. El tipo no cambia una vez creado. El código del QR solo cambia con
+// "Reemplazar cartel" (accion "nuevo_qr"): el cartel viejo deja de servir y los demás siguen
+// igual (por ejemplo, si un cartel se perdió o alguien se lo llevó). Los puntos no se borran.
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
 import { clean } from "@/lib/registros";
 import { BPM, esBpm } from "@/lib/bpm";
-import { codigoQr, conMeta, TIPOS, usaRango } from "@/lib/puntos";
+import { codigoQr, codigoQrNuevo, conMeta, TIPOS, usaRango } from "@/lib/puntos";
 import type { ControlType, Frequency } from "@/lib/types";
 
 interface Body {
   plantId?: string;
   id?: string;
+  accion?: string;
   name?: string;
   controlType?: string;
   minTemp?: unknown;
@@ -40,6 +42,7 @@ export async function POST(req: Request) {
 
   const db = getSupabaseAdmin();
   const id = clean(body?.id, 64);
+  if (body?.accion === "nuevo_qr") return reemplazarCartel(db, plantId, id);
   let tipo: ControlType;
   if (id) {
     const { data: actual } = await db
@@ -121,6 +124,44 @@ export async function POST(req: Request) {
       { error: dup ? "Ya existe un punto con ese código. Probá con otro nombre." : "No se pudo crear el punto de control" },
       { status: dup ? 409 : 500 }
     );
+  }
+  return NextResponse.json(data);
+}
+
+/**
+ * Le da al punto un código de QR nuevo. El cartel viejo deja de servir (quien lo escanee ve que fue
+ * reemplazado) y los carteles de los demás puntos no cambian. Los registros no se tocan: apuntan
+ * al punto, no al código.
+ */
+async function reemplazarCartel(db: ReturnType<typeof getSupabaseAdmin>, plantId: string, id: string) {
+  if (!id) return NextResponse.json({ error: "Falta el punto de control" }, { status: 400 });
+  const { data: actual } = await db
+    .from("checkpoints")
+    .select("*")
+    .eq("id", id)
+    .eq("plant_id", plantId)
+    .maybeSingle();
+  if (!actual) return NextResponse.json({ error: "Punto de control no encontrado" }, { status: 404 });
+  const { data: existentes } = await db.from("checkpoints").select("qr_code").eq("plant_id", plantId);
+  const usados = new Set((existentes ?? []).map((c) => c.qr_code as string));
+  let nuevo = codigoQrNuevo(actual.control_type as ControlType, actual.name as string);
+  for (let i = 0; usados.has(nuevo) && i < 5; i++) nuevo = codigoQrNuevo(actual.control_type as ControlType, actual.name as string);
+  // Sin la migración 20261220 no existe la columna: el cartel viejo igual deja de servir, pero
+  // quien lo escanee ve el mensaje genérico en lugar de "fue reemplazado".
+  const conHistorial = Array.isArray(actual.qr_anteriores);
+  const cambios: Record<string, unknown> = { qr_code: nuevo };
+  if (conHistorial) cambios.qr_anteriores = [...(actual.qr_anteriores as string[]), actual.qr_code as string].slice(-20);
+  const { data, error } = await db
+    .from("checkpoints")
+    .update(cambios)
+    .eq("id", id)
+    .eq("plant_id", plantId)
+    .eq("qr_code", actual.qr_code)
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error("configuracion/puntos nuevo_qr:", error);
+    return NextResponse.json({ error: "No se pudo reemplazar el cartel. Probá de nuevo." }, { status: 500 });
   }
   return NextResponse.json(data);
 }

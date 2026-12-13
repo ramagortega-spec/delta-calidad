@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 import { diaAR } from "@/lib/agenda";
 import type { Capa, CapaSeverity, CapaStatus } from "@/lib/types";
+import { comprimirFoto } from "@/lib/comprimir-foto";
 
 const ESTADO_LABEL: Record<CapaStatus, string> = { abierta: "Abierta", en_curso: "En curso", cerrada: "Cerrada" };
 const ESTADO_CLASE: Record<CapaStatus, string> = {
@@ -42,7 +43,8 @@ function FotosCapa({ capaId }: { capaId: string }) {
     setSubiendo(true);
     setError(null);
     const fd = new FormData();
-    fd.append("foto", file);
+    const blob = await comprimirFoto(file, "evidencia");
+    fd.append("foto", blob, blob === file ? file.name : "evidencia.jpg");
     fd.append("nota", nota);
     const r = await fetch(`/api/capas/${capaId}/evidencia`, { method: "POST", body: fd }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};

@@ -2,6 +2,7 @@
 // El reporte original (título, descripción, quién y cuándo) no se toca: lo impide la base.
 // Para cerrar hacen falta causa raíz y acción correctiva. Cada cierre deja una entrada en la
 // bitácora del DT (append-only), así queda constancia aunque después se reabra o se edite.
+import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { canWrite, getMembership } from "@/lib/supabase-server";
@@ -21,6 +22,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const member = await getMembership(capa.plant_id);
   if (!member) return NextResponse.json({ error: "No tenés acceso a esta planta" }, { status: 403 });
   if (!canWrite(member.role)) return NextResponse.json({ error: "Tu usuario es de solo lectura" }, { status: 403 });
+  {
+    const bloqueo = await bloqueoPlan(getSupabaseAdmin(), capa.plant_id);
+    if (bloqueo) return bloqueo;
+  }
 
   const severity = body?.severity as CapaSeverity;
   const status = body?.status as CapaStatus;

@@ -4,6 +4,7 @@
 // La lógica vive en src/lib/registros.ts y es la misma que usa la carga por foto.
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { origenPin } from "@/lib/pin";
 import { autenticar, CargaError, COA_MAX_BYTES, guardarLectura, type ArchivoCoa, type Lectura } from "@/lib/registros";
 
 interface Body extends Lectura {
@@ -11,6 +12,8 @@ interface Body extends Lectura {
   qrCode?: string;
   token?: string;
   pin?: string;
+  /** Id del teléfono (lo genera el navegador): el bloqueo por PIN equivocados es por teléfono. */
+  dispositivo?: string;
 }
 
 async function archivo(form: FormData, campo: string, nombre: string): Promise<ArchivoCoa | null> {
@@ -47,7 +50,7 @@ export async function POST(req: Request) {
     const { body, coa, evidencia } = await leer(req);
     if (!body) return NextResponse.json({ error: "Pedido inválido" }, { status: 400 });
     const db = getSupabaseAdmin();
-    const ctx = await autenticar(db, body);
+    const ctx = await autenticar(db, body, origenPin(req, body.dispositivo));
     if (coa && ctx.cp.control_type !== "reception") {
       throw new CargaError("Solo la recepción lleva COA adjunto.");
     }
