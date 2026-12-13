@@ -26,6 +26,7 @@ import { diaAR } from "@/lib/agenda";
 import { usePlant } from "@/components/PlantProvider";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
 import { textoPeriodo, type PlanillaPapel } from "@/lib/papel";
+import { listaMaestra, POE_COLUMNAS, type PoeDocumento } from "@/lib/poe";
 
 export default function AuditReportPage() {
   const { plant, displayName } = usePlant();
@@ -39,6 +40,7 @@ export default function AuditReportPage() {
   const [actividades, setActividades] = useState<DtActivity[]>([]);
   const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
   const [papel, setPapel] = useState<PlanillaPapel[]>([]);
+  const [poeDocs, setPoeDocs] = useState<PoeDocumento[]>([]);
   const [correcciones, setCorrecciones] = useState<Map<string, Correccion[]>>(new Map());
   const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
   const [doc, setDoc] = useState<IssuedDocument | null>(null);
@@ -64,7 +66,7 @@ export default function AuditReportPage() {
       setDoc(null);
       setEmitError(null);
 
-      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes, papelRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes, papelRes, poeRes] = await Promise.all([
         supabase.from("checkpoints").select("*").eq("plant_id", currentPlant.id),
         supabase
           .from("temperature_logs")
@@ -117,7 +119,10 @@ export default function AuditReportPage() {
           .lte("periodo_desde", diaAR(hastaIso))
           .order("periodo_desde", { ascending: true })
           .order("created_at", { ascending: true }),
+        // POE: todas las versiones; la lista maestra se arma con la vigencia al final del período.
+        supabase.from("poe_documentos").select(POE_COLUMNAS).eq("plant_id", currentPlant.id).lte("created_at", hastaIso),
       ]);
+      setPoeDocs(poeRes.error ? [] : ((poeRes.data ?? []) as unknown as PoeDocumento[]));
       setPapel(papelRes.error ? [] : ((papelRes.data ?? []) as PlanillaPapel[]));
       setRango({ desde: sinceIso, hasta: hastaIso });
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
@@ -157,6 +162,21 @@ export default function AuditReportPage() {
 
   const cpMap = useMemo(() => new Map(checkpoints.map((c) => [c.id, c.name])), [checkpoints]);
   const cpPorId = useMemo(() => new Map(checkpoints.map((c) => [c.id, c])), [checkpoints]);
+  const enRango = (iso: string) =>
+    !!rango && Date.parse(iso) >= Date.parse(rango.desde) && Date.parse(iso) <= Date.parse(rango.hasta);
+  const poesVigentes = useMemo(() => (rango ? listaMaestra(poeDocs, rango.hasta) : []), [poeDocs, rango]);
+  // Versiones que se publicaron o dejaron de regir dentro del período.
+  const poesCambios = useMemo(
+    () =>
+      rango
+        ? [...poeDocs]
+            .filter((d) => enRango(d.created_at) || (d.reemplazado_at !== null && enRango(d.reemplazado_at)))
+            .sort((a, b) => (a.codigo === b.codigo ? a.version - b.version : a.codigo.localeCompare(b.codigo, "es")))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [poeDocs, rango]
+  );
+  const secPoe = papel.length > 0 ? 8 : 7;
   const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
   const amendCount = tempAmend.size + poesAmend.size + correcciones.size;
   const correccionesCsv = (id: string) =>
@@ -413,6 +433,9 @@ export default function AuditReportPage() {
                       ["6. Otros registros BPM (plagas, agua, calibración, capacitaciones, alérgenos, carnets)", "Res. GMC 80/96 (BPM)", bpmLogs.length],
                       ...(papel.length
                         ? [["7. Planillas en papel archivadas (fotos)", "Res. GMC 80/96 (documentación y registros)", papel.length]]
+                        : []),
+                      ...(poesVigentes.length
+                        ? [[`${secPoe}. Procedimientos (POE) vigentes`, "CAA art. 18 bis; Res. SENASA 233/98 cap. XXXI", poesVigentes.length]]
                         : []),
                     ].map(([sec, req, n]) => (
                       <tr key={String(sec)}>
@@ -795,6 +818,63 @@ export default function AuditReportPage() {
                       ))}
                     </tbody>
                   </table>
+                </section>
+              )}
+
+              {/* Lista maestra de POE */}
+              {poesVigentes.length > 0 && (
+                <section className="print-break-inside-avoid">
+                  <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                    {secPoe}. Procedimientos (POE) vigentes
+                    <span className="ml-2 text-xs font-normal text-slate-500">Lista maestra al final del período</span>
+                  </h2>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-300 text-slate-600">
+                        <th className="py-1.5 pr-2">Código</th>
+                        <th className="py-1.5 pr-2">Título</th>
+                        <th className="py-1.5 pr-2">Versión</th>
+                        <th className="py-1.5 pr-2">Rige desde</th>
+                        <th className="py-1.5 pr-2">Huella</th>
+                        <th className="no-print py-1.5">Archivo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {poesVigentes.map((d) => (
+                        <tr key={d.id}>
+                          <td className="py-1.5 pr-2 font-medium">{d.codigo}</td>
+                          <td className="py-1.5 pr-2">{d.titulo}</td>
+                          <td className="py-1.5 pr-2">{d.version}</td>
+                          <td className="py-1.5 pr-2">{d.vigente_desde.split("-").reverse().join("/")}</td>
+                          <td className="py-1.5 pr-2 font-mono text-[10px]">{d.sha256.slice(0, 16)}…</td>
+                          <td className="no-print py-1.5">
+                            <a href={`/api/poe/${d.id}/archivo`} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                              Ver
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {poesCambios.length > 0 && (
+                    <div className="mt-3 text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">Cambios en el período</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {poesCambios.map((d) => (
+                          <li key={d.id}>
+                            {d.codigo} v{d.version}:{" "}
+                            {enRango(d.created_at) ? `publicada el ${formatDateAR(d.created_at)}` : "ya regía"}
+                            {d.motivo ? ` (${d.motivo})` : ""}
+                            {d.reemplazado_at && enRango(d.reemplazado_at)
+                              ? d.reemplazado_por
+                                ? `; reemplazada el ${formatDateAR(d.reemplazado_at)}`
+                                : `; dada de baja el ${formatDateAR(d.reemplazado_at)} (${d.baja_motivo})`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </section>
               )}
 

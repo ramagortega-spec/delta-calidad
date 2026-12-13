@@ -2,6 +2,14 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-13 (POE con versión y QR de vigencia)
+- **[Claude]** Segunda función del plan para la primera planta (pedido de Ramiro: "Programalas"):
+  - Nueva pantalla **POE** (`/poe`): publicar un POE (PDF o foto) con código, título y fecha desde la que rige; nueva versión con qué cambió (la anterior deja de regir sola); baja con motivo; historial con archivo y SHA-256 de cada versión.
+  - Carátula imprimible (`/poe/[id]/caratula`) con QR a la página pública `/vp/[token]`, que dice si esa copia es la vigente sin mostrar el contenido.
+  - Carpeta de inspección y link del inspector con la lista maestra de POE vigentes y los cambios del período. Huella de documentos versión 6 (los documentos anteriores se verifican con su versión).
+  - API `POST /api/poe`, `GET /api/poe/[id]/archivo`, `POST /api/poe/[id]/baja`. Exportación completa incluye la tabla y los archivos.
+  - Migración `20261225_poe_versiones.sql` (tabla `poe_documentos`, función `publicar_poe`, bucket `poe`), probada en Postgres 16 local, sin aplicar. Va después de `20261224_planillas_papel.sql` (PR #23), que este PR incluye.
+
 ## 2026-12-13 (planillas en papel archivadas por foto, sin IA)
 - **[Claude]** Primera de las dos funciones del plan para la primera planta (pedido de Ramiro: "Programalas"):
   - El operario archiva la foto de la planilla en papel desde el QR del punto con su PIN, eligiendo los días que cubre (`/c/[plantSlug]/[qrCode]/papel`). Sin IA y sin transcribir: la foto queda con su SHA-256.

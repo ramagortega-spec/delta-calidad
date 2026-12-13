@@ -2,7 +2,8 @@
 // Se valida el token en el servidor: si venció o fue revocado, no muestra nada de la planta.
 // Muestra los registros del período del link tal como estaban al crearlo; cada apertura queda
 // registrada. No tiene enlaces a archivos (los COA se ven solo desde el panel), salvo las fotos de
-// las planillas en papel archivadas: se abren con un link temporal que se genera en cada apertura.
+// las planillas en papel archivadas y de los POE vigentes: se abren con un link temporal que se
+// genera en cada apertura.
 import type { Metadata } from "next";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -15,6 +16,7 @@ import { ListaCorrecciones } from "@/components/CorreccionForm";
 import { estaAnulado, porRegistro, recepcionVigente } from "@/lib/correcciones";
 import type { PoesLog, TemperatureLog } from "@/lib/types";
 import { PAPEL_BUCKET, textoPeriodo } from "@/lib/papel";
+import { listaMaestra, POE_BUCKET } from "@/lib/poe";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -68,6 +70,17 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
       .createSignedUrls(vigentes.map((h) => h.path as string), 60 * 60);
     (firmadas ?? []).forEach((f, i) => {
       if (f.signedUrl) fotosPapel.set(vigentes[i].id, f.signedUrl);
+    });
+  }
+  // Lista maestra de POE tal como regía al crear el link.
+  const poes = listaMaestra(r.poe ?? [], link.created_at);
+  const archivosPoe = new Map<string, string>();
+  if (poes.length) {
+    const { data: firmadas } = await db.storage
+      .from(POE_BUCKET)
+      .createSignedUrls(poes.map((d) => d.path as string), 60 * 60);
+    (firmadas ?? []).forEach((f, i) => {
+      if (f.signedUrl) archivosPoe.set(poes[i].id, f.signedUrl);
     });
   }
   const porFecha = <T extends { recorded_at: string; paper_recorded_at?: string | null }>(xs: T[]) =>
@@ -270,6 +283,45 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
                     <td className={td}>
                       {fotosPapel.has(h.id) ? (
                         <a href={fotosPapel.get(h.id)} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                          Ver
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Seccion>
+        )}
+
+        {poes.length > 0 && (
+          <Seccion titulo={`${papel.length > 0 ? 8 : 7}. Procedimientos (POE) vigentes (${poes.length})`}>
+            <p className="mb-2 text-slate-600">
+              Versión que regía de cada procedimiento al preparar esta carpeta. Las versiones anteriores quedan guardadas en
+              Delta.
+            </p>
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-50 text-slate-600">
+                  <th className={th}>Código</th><th className={th}>Título</th><th className={th}>Versión</th>
+                  <th className={th}>Rige desde</th><th className={th}>Archivo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {poes.map((d) => (
+                  <tr key={d.id}>
+                    <td className={`${td} font-medium`}>{d.codigo}</td>
+                    <td className={td}>
+                      {d.titulo}
+                      {d.motivo && <span className="block text-slate-500">Cambios: {d.motivo}</span>}
+                    </td>
+                    <td className={td}>{d.version}</td>
+                    <td className={td}>{d.vigente_desde.split("-").reverse().join("/")}</td>
+                    <td className={td}>
+                      {archivosPoe.has(d.id) ? (
+                        <a href={archivosPoe.get(d.id)} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
                           Ver
                         </a>
                       ) : (
