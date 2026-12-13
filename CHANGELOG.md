@@ -21,6 +21,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Fotos livianas** (`src/lib/comprimir-foto.ts`): evidencias de POES y CAPAs a ~100 KB (1280 px), COAs y planillas a ~150 KB (1600 px), con piso de resolución y calidad para que se lean. La foto de evidencia de CAPA desde el tablero antes subía sin comprimir. Interruptor `NEXT_PUBLIC_FOTOS_LIVIANAS=false`.
   - **Base siempre activa**: consulta liviana al principio del cron diario para que Supabase no pause el proyecto.
   - **Copia semanal fuera de Supabase** (`src/lib/respaldo-externo.ts`): con `RESPALDO_GITHUB_REPO` y `RESPALDO_GITHUB_TOKEN`, la copia del domingo también va comprimida a un repositorio privado de GitHub. Apagada sin esas variables.
+
+## 2026-12-11 (prueba en producción)
+- **[Claude]** Arreglos tras recorrer las páginas públicas en producción:
+  - Títulos sin "Delta" repetido en el link del inspector (`/i`) y el portal de proveedores (`/p`); títulos propios en la carga por QR (`/c`, además sin indexar) y en la verificación (`/v`).
+  - Con la prueba gratis apagada, el pie dice "Sumá tu planta" y `/registro` se titula igual, en lugar de prometer una prueba gratis que no está abierta.
+  - El login enlaza a la página de inicio ("Conocé cómo funciona") en lugar de "Probala gratis".
   - Sin migraciones.
 
 ## 2026-12-10 (activación en producción)
