@@ -25,6 +25,7 @@ import { descargarCsv } from "@/lib/csv";
 import { diaAR } from "@/lib/agenda";
 import { usePlant } from "@/components/PlantProvider";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
+import { textoPeriodo, type PlanillaPapel } from "@/lib/papel";
 
 export default function AuditReportPage() {
   const { plant, displayName } = usePlant();
@@ -37,6 +38,7 @@ export default function AuditReportPage() {
   const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
   const [actividades, setActividades] = useState<DtActivity[]>([]);
   const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
+  const [papel, setPapel] = useState<PlanillaPapel[]>([]);
   const [correcciones, setCorrecciones] = useState<Map<string, Correccion[]>>(new Map());
   const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
   const [doc, setDoc] = useState<IssuedDocument | null>(null);
@@ -62,7 +64,7 @@ export default function AuditReportPage() {
       setDoc(null);
       setEmitError(null);
 
-      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes, papelRes] = await Promise.all([
         supabase.from("checkpoints").select("*").eq("plant_id", currentPlant.id),
         supabase
           .from("temperature_logs")
@@ -104,7 +106,19 @@ export default function AuditReportPage() {
           .eq("plant_id", currentPlant.id)
           .gte("recorded_at", sinceIso)
           .order("recorded_at", { ascending: false }),
+        // Planillas en papel archivadas que cubren algún día del período (si falta la migración, vacío).
+        supabase
+          .from("planillas_papel")
+          .select(
+            "id, plant_id, checkpoint_id, periodo_desde, periodo_hasta, sha256, media_type, bytes, nota, origen, operator_name, subida_por_nombre, created_at, anulado_at, anulado_motivo, anulado_por_nombre"
+          )
+          .eq("plant_id", currentPlant.id)
+          .gte("periodo_hasta", diaAR(sinceIso))
+          .lte("periodo_desde", diaAR(hastaIso))
+          .order("periodo_desde", { ascending: true })
+          .order("created_at", { ascending: true }),
       ]);
+      setPapel(papelRes.error ? [] : ((papelRes.data ?? []) as PlanillaPapel[]));
       setRango({ desde: sinceIso, hasta: hastaIso });
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setActividades(actRes.error ? [] : ((actRes.data ?? []) as DtActivity[]));
@@ -397,6 +411,9 @@ export default function AuditReportPage() {
                       ["4. Desvíos y acciones correctivas", "CAA art. 18 bis IV.c (HACCP)", capas.length],
                       ["5. Actividades del Director Técnico", "CAA art. 17 (Res. Conj. 6/2025)", actividades.length],
                       ["6. Otros registros BPM (plagas, agua, calibración, capacitaciones, alérgenos, carnets)", "Res. GMC 80/96 (BPM)", bpmLogs.length],
+                      ...(papel.length
+                        ? [["7. Planillas en papel archivadas (fotos)", "Res. GMC 80/96 (documentación y registros)", papel.length]]
+                        : []),
                     ].map(([sec, req, n]) => (
                       <tr key={String(sec)}>
                         <td className="py-1.5 pr-2 font-medium text-slate-900">{sec}</td>
@@ -730,6 +747,56 @@ export default function AuditReportPage() {
                 </h2>
                 <TablaBpm logs={bpmLogs} puntos={cpPorId} detalle correcciones={correcciones} />
               </section>
+
+              {/* 7. Planillas en papel archivadas */}
+              {papel.length > 0 && (
+                <section className="print-break-inside-avoid">
+                  <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                    7. Planillas en papel archivadas
+                    <span className="ml-2 text-xs font-normal text-slate-500">Fotos de las planillas completadas a mano</span>
+                  </h2>
+                  <p className="mb-2 text-xs text-slate-600">
+                    Cada foto se archivó tal cual, con la firma de quien la subió y su huella SHA-256. El papel original queda
+                    en planta.
+                  </p>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-300 text-slate-600">
+                        <th className="py-1.5 pr-2">Período</th>
+                        <th className="py-1.5 pr-2">Punto de control</th>
+                        <th className="py-1.5 pr-2">Archivada</th>
+                        <th className="py-1.5 pr-2">Huella</th>
+                        <th className="no-print py-1.5">Foto</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {papel.map((h) => (
+                        <tr key={h.id} className={h.anulado_at ? "text-slate-400" : ""}>
+                          <td className="py-1.5 pr-2">{textoPeriodo(h.periodo_desde, h.periodo_hasta)}</td>
+                          <td className="py-1.5 pr-2">
+                            {cpMap.get(h.checkpoint_id) ?? "—"}
+                            {h.nota && <span className="block text-slate-500">{h.nota}</span>}
+                          </td>
+                          <td className="py-1.5 pr-2">
+                            {formatDateTimeAR(h.created_at)} · {h.subida_por_nombre}
+                            {h.anulado_at && (
+                              <span className="block text-red-700">
+                                Anulada por {h.anulado_por_nombre}: {h.anulado_motivo}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-1.5 pr-2 font-mono text-[10px]">{h.sha256.slice(0, 16)}…</td>
+                          <td className="no-print py-1.5">
+                            <a href={`/api/papel/${h.id}/foto`} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                              Ver
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
 
               {/* Bloque de firmas */}
               <footer className="print-break-inside-avoid mt-12 grid grid-cols-2 gap-10 border-t border-slate-200 pt-10 text-center text-xs text-slate-600">

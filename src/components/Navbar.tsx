@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, MessageSquare, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { Boxes, ClipboardCheck, FileImage, FileSignature, FileText, FlaskConical, ListTodo, LogOut, MessageSquare, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 import { acceso } from "@/lib/plan-acceso";
 import { FormComentario } from "@/components/FormComentario";
@@ -57,6 +57,7 @@ export function Navbar() {
     { href: "/especificaciones", label: "COAs", icon: FlaskConical },
     { href: "/trazabilidad", label: "Lotes", icon: Boxes },
     { href: "/auditoria", label: "Carpeta", icon: FileText },
+    { href: "/papel", label: "Papel", icon: FileImage },
     { href: "/qr", label: "QR", icon: QrCode },
     { href: "/configuracion", label: "Ajustes", icon: Settings },
   ];

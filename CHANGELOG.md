@@ -2,6 +2,14 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-13 (planillas en papel archivadas por foto, sin IA)
+- **[Claude]** Primera de las dos funciones del plan para la primera planta (pedido de Ramiro: "Programalas"):
+  - El operario archiva la foto de la planilla en papel desde el QR del punto con su PIN, eligiendo los días que cubre (`/c/[plantSlug]/[qrCode]/papel`). Sin IA y sin transcribir: la foto queda con su SHA-256.
+  - Nueva pantalla **Papel** (`/papel`): días con la hoja archivada por punto en el mes, listado, subida desde el panel y anulación con motivo.
+  - Carpeta de inspección y link del inspector con la sección "7. Planillas en papel archivadas". Huella de documentos versión 5 (los documentos anteriores se verifican con su versión).
+  - API `POST /api/papel`, `GET /api/papel/[id]/foto`, `POST /api/papel/[id]/anular`. Exportación completa incluye la tabla y las fotos.
+  - Migración `20261224_planillas_papel.sql` (tabla `planillas_papel`, solo agregar y anular una vez, RLS de lectura para miembros), probada en Postgres 16 local, sin aplicar. Usa `20261224` porque `20261223` es del PR #22.
+
 ## 2026-12-12 (IA con la clave de cada planta)
 - **[Claude]** La IA deja de ser un gasto de Delta (decisión de Ramiro: "no tenemos que poner cosas con IA si nos va a suponer un gasto extra, o a lo sumo que dejemos soporte para APIs pero que la paguen ellos su propia API"):
   - Nueva sección **Ajustes > IA de la planta** (solo DT o dueño): clave de API de Anthropic propia, comprobada al guardar, cifrada (AES-256-GCM, `IA_CLAVES_SECRETO`) y mostrada solo por sus últimos 4 caracteres. Interruptores por planta para leer COAs y para cargar planillas por foto, apagados por defecto.

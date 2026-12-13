@@ -47,6 +47,17 @@ Desde el QR de cada equipo/sector, "¿Tenés la planilla en papel?" abre `/c/[pl
 - La migración `supabase/migrations/20261211_carga_foto.sql` se aplica igual aunque la función esté apagada, porque el login del DT depende de ella.
 - Límite: 30 fotos por planta por hora; imágenes de hasta 5 MB.
 
+## Planillas en papel archivadas por foto, sin IA (desde 2026-12-13)
+Para la planta que sigue con planillas en papel. No transcribe nada: guarda la foto tal cual para que la carpeta tenga la copia digital.
+
+- **Operario**: en el QR de cualquier punto (menos el de desvíos), "¿Completaste la planilla en papel?" abre `/c/[plantSlug]/[qrCode]/papel`. Elige qué días cubre la hoja (hoy, esta semana u otras fechas), saca la foto y firma con su PIN. Necesita señal (no entra en la cola sin conexión).
+- **DT o dueño**: menú **Papel** (`/papel`). Muestra por punto qué días del mes tienen la hoja archivada, el listado con quién la subió, cuándo y su huella SHA-256, y permite subir una foto desde la computadora o anular una equivocada con motivo (no se borra).
+- **Carpeta**: la carpeta de inspección (`/auditoria`) y el link del inspector (`/i/[token]`) suman la sección "7. Planillas en papel archivadas" con las fotos que cubren el período. En el link del inspector cada foto se abre con un link temporal de una hora.
+- **Huella de los documentos**: versión 5. Entran los campos fijos de cada foto archivada hasta el momento de emitir. Anularla después no cambia la huella (como el estado de una CAPA). Los documentos emitidos antes se siguen verificando con su versión.
+- API: `POST /api/papel` (multipart: `foto`, `desde`, `hasta`, `nota`; desde el QR con `plantSlug`, `qrCode`, `token`, `pin`, `dispositivo`; desde el panel con `plantId` y `checkpointId`), `GET /api/papel/[id]/foto`, `POST /api/papel/[id]/anular` (`{ motivo }`).
+- Fotos JPG, PNG o WEBP de hasta 5 MB (el teléfono las achica antes), en el bucket privado `planillas` bajo `<planta>/papel/<AAAA-MM>/`. Cada foto cubre hasta 31 días y no puede incluir días futuros. Límite: 60 fotos por planta por hora.
+- Migración: `supabase/migrations/20261224_planillas_papel.sql` (idempotente; requiere `20261217_fase_2.sql`). Sin la migración, la pantalla avisa que falta y la carpeta sale sin esa sección. Se exporta con el resto de los datos.
+
 ## Login del DT y aislamiento por planta (desde 2026-12-11)
 1. Aplicar `supabase/migrations/20261211_login_dt.sql` (después de `20261210_seguridad_carga.sql` y `20261211_carga_foto.sql`). A partir de ahí la clave pública no lee ningún dato: el tablero, los carteles y el PDF solo muestran las plantas del usuario logueado (RLS con `plant_members`).
 2. En Supabase > Authentication > Sign In / Providers: dejar Email activo y **desactivar "Allow new users to sign up"** (los usuarios los crea el administrador).

@@ -14,6 +14,7 @@ import {
   traerCorrecciones,
   type Correccion,
 } from "@/lib/correcciones";
+import type { PlanillaPapel } from "@/lib/papel";
 import type {
   BpmLog,
   Capa,
@@ -54,6 +55,8 @@ export interface Registros {
   bpm: BpmLog[];
   /** Correcciones de recepciones y BPM hechas hasta el corte (versión 4 del hash). */
   correcciones?: Correccion[];
+  /** Fotos de planillas en papel archivadas hasta el corte que cubren el período (versión 5 del hash). */
+  papel?: PlanillaPapel[];
 }
 
 /** Tabla que todavía no existe (migración sin aplicar): Postgres 42P01 o PostgREST PGRST205. */
@@ -152,9 +155,24 @@ export async function recolectar(
   const poes = poesRows.filter((p) => !p.amends_id && enRango(momento(p)));
   const tempIds = new Set(temps.map((t) => t.id));
   const poesIds = new Set(poes.map((p) => p.id));
-  const [corrRec, corrBpm] = await Promise.all([
+  const [corrRec, corrBpm, papel] = await Promise.all([
     traerCorrecciones(db, "reception_logs", receptions.map((x) => x.id), corte),
     traerCorrecciones(db, "bpm_logs", bpm.map((x) => x.id), corte),
+    // Planillas en papel: cuentan las que cubren algún día del período y se archivaron antes del corte.
+    todas<PlanillaPapel>((a, b) =>
+      db
+        .from("planillas_papel")
+        .select("*")
+        .eq("plant_id", plantId)
+        .lte("periodo_desde", diaAR(hasta))
+        .gte("periodo_hasta", diaAR(desde))
+        .lte("created_at", corte)
+        .order("id")
+        .range(a, b)
+    ).catch((e) => {
+      if (faltaTabla(e)) return [] as PlanillaPapel[];
+      throw e;
+    }),
   ]);
   return {
     checkpoints,
@@ -167,15 +185,17 @@ export async function recolectar(
     activities,
     bpm,
     correcciones: [...corrRec, ...corrBpm],
+    papel,
   };
 }
 
 /**
  * Versión del hash que usan los documentos nuevos. La 2 suma el COA de cada recepción; la 3, los
  * registros BPM (plagas, agua, calibración, capacitación, alérgenos, carnets); la 4, las correcciones
- * de recepciones y BPM.
+ * de recepciones y BPM; la 5, las fotos de planillas en papel archivadas (solo sus campos fijos: la
+ * anulación posterior no cambia el hash, como el estado de una CAPA).
  */
-export const HASH_VERSION = 4;
+export const HASH_VERSION = 5;
 
 /**
  * Hash de los campos que no cambian de cada registro (el estado de una CAPA sí cambia: no entra).
@@ -214,6 +234,11 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
   ];
   const conBpm = version >= 3;
   const conCorrecciones = version >= 4;
+  const conPapel = version >= 5;
+  const hoja = (h: PlanillaPapel) => [
+    h.id, h.checkpoint_id, h.periodo_desde, h.periodo_hasta, h.sha256, h.media_type, h.bytes, h.nota,
+    h.origen, h.operator_id ?? null, h.operator_name, h.subida_por_nombre, h.created_at,
+  ];
   const corr = (c: Correccion) => [
     c.id, c.source, c.record_id, c.anula, c.campos, c.reason, c.created_by, c.created_by_name, c.created_at,
   ];
@@ -228,11 +253,12 @@ export function hashRegistros(r: Registros, version: number = HASH_VERSION): { h
     activities: porId(r.activities).map(act),
     ...(conBpm ? { bpm: porId(r.bpm ?? []).map(bpm) } : {}),
     ...(conCorrecciones ? { correcciones: porId(r.correcciones ?? []).map(corr) } : {}),
+    ...(conPapel ? { papel: porId(r.papel ?? []).map(hoja) } : {}),
   });
   const cantidad =
     r.temps.length + r.tempAmends.length + r.poes.length + r.poesAmends.length +
     r.receptions.length + r.capas.length + r.activities.length + (conBpm ? (r.bpm ?? []).length : 0) +
-    (conCorrecciones ? (r.correcciones ?? []).length : 0);
+    (conCorrecciones ? (r.correcciones ?? []).length : 0) + (conPapel ? (r.papel ?? []).length : 0);
   return { hash: createHash("sha256").update(canon).digest("hex"), cantidad };
 }
 

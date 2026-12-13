@@ -609,6 +609,18 @@ export default function OperatorQrPage() {
           </Link>
         )}
 
+        {checkpoint && qrToken && checkpoint.control_type !== "capa" && (
+          <Link
+            href={`/c/${params.plantSlug}/${params.qrCode}/papel?t=${encodeURIComponent(qrToken)}`}
+            className="mb-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <Camera className="h-5 w-5 shrink-0 text-slate-500" />
+            <span>
+              <b>¿Completaste la planilla en papel?</b> Sacale una foto para archivarla en la carpeta.
+            </span>
+          </Link>
+        )}
+
         {cola.length > 0 && (
           <div className="mb-4 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {cola.some((p) => !p.error) && (
