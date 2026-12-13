@@ -484,7 +484,7 @@ export default function OperatorQrPage() {
           </p>
           <p className="mt-2 text-xs text-slate-500">
             {guardadoSinSenal
-              ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Delta en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
+              ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Grapalia en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
               : "Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF."}
           </p>
           <div className="mt-6 flex flex-col gap-2">
@@ -541,7 +541,7 @@ export default function OperatorQrPage() {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold text-slate-900">Delta · Carga QR</span>
+            <span className="text-sm font-semibold text-slate-900">Grapalia · Carga QR</span>
           </div>
           {conSesion && (
             <Link

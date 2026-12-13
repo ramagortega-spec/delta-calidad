@@ -100,7 +100,7 @@ export function FormComentario({
             )}
             <label className="block">
               <span className="text-slate-700">
-                {tipo === "problema" ? "¿Qué pasó y dónde?" : tipo === "idea" ? "¿Qué te gustaría que haga Delta?" : "Tu comentario"}
+                {tipo === "problema" ? "¿Qué pasó y dónde?" : tipo === "idea" ? "¿Qué te gustaría que haga Grapalia?" : "Tu comentario"}
               </span>
               <textarea
                 value={mensaje}

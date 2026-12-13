@@ -20,17 +20,17 @@ const descripcion =
 
 export const metadata: Metadata = {
   metadataBase: sitio(),
-  title: { default: "Delta · Calidad alimentaria sin papel", template: "%s · Delta" },
+  title: { default: "Grapalia · Calidad alimentaria sin papel", template: "%s · Grapalia" },
   description: descripcion,
-  applicationName: "Delta",
+  applicationName: "Grapalia",
   openGraph: {
     type: "website",
     locale: "es_AR",
-    siteName: "Delta",
-    title: "Delta · Calidad alimentaria sin papel",
+    siteName: "Grapalia",
+    title: "Grapalia · Calidad alimentaria sin papel",
     description: descripcion,
   },
-  appleWebApp: { capable: true, title: "Delta", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Grapalia", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 

@@ -119,7 +119,7 @@ export async function POST(req: Request) {
       // Los lotes no se borran: se anula para que quede constancia y se pueda cargar de nuevo.
       await db
         .from("lotes_produccion")
-        .update({ anulado_motivo: "No se pudieron guardar sus insumos", anulado_por_nombre: "Delta" })
+        .update({ anulado_motivo: "No se pudieron guardar sus insumos", anulado_por_nombre: "Grapalia" })
         .eq("id", lote.id);
       return err("No se pudieron guardar los insumos del lote. Probá de nuevo.", 500);
     }

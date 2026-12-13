@@ -98,7 +98,7 @@ export default function LoginPage() {
           <LoginForm />
         </Suspense>
         <p className="mt-5 text-sm text-slate-600">
-          ¿Todavía no usás Delta?{" "}
+          ¿Todavía no usás Grapalia?{" "}
           <Link href="/registro" className="font-medium text-emerald-700 hover:underline">
             Probala gratis
           </Link>

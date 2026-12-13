@@ -152,7 +152,7 @@ export default function PortalProveedorPage() {
 
   return (
     <main className="mx-auto max-w-lg px-5 py-8">
-      <p className="text-xs font-bold uppercase tracking-wider text-sky-700">Portal de proveedores · Delta</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-sky-700">Portal de proveedores · Grapalia</p>
       <h1 className="mt-1 text-xl font-bold text-slate-900">Certificados para {ctx.planta}</h1>
       <p className="mt-1 text-sm text-slate-600">
         Enviá el certificado de análisis (COA) de cada entrega a nombre de {ctx.proveedor}. La planta lo recibe al instante y lo

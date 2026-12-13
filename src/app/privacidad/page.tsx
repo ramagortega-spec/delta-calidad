@@ -9,7 +9,7 @@ export default function PrivacidadPage() {
   return (
     <PaginaLegal titulo="Política de privacidad">
       <p>
-        Esta política explica qué datos personales trata Delta, para qué y cuáles son tus derechos, según la Ley 25.326
+        Esta política explica qué datos personales trata Grapalia, para qué y cuáles son tus derechos, según la Ley 25.326
         de Protección de los Datos Personales.
       </p>
 
@@ -17,7 +17,7 @@ export default function PrivacidadPage() {
       <ul>
         <li>De los usuarios del panel (Director Técnico, dueño, lectura): nombre, email y contraseña (guardada cifrada).</li>
         <li>
-          De los operarios: nombre y PIN. El PIN se guarda solo como hash, de forma que nadie, ni siquiera Delta, puede
+          De los operarios: nombre y PIN. El PIN se guarda solo como hash, de forma que nadie, ni siquiera Grapalia, puede
           leerlo.
         </li>
         <li>
@@ -40,7 +40,7 @@ export default function PrivacidadPage() {
       <p>No vendemos datos ni los usamos para publicidad.</p>
 
       <h2>3. Con quién los compartimos</h2>
-      <p>Solo con proveedores que hacen funcionar Delta, cada uno para su tarea:</p>
+      <p>Solo con proveedores que hacen funcionar Grapalia, cada uno para su tarea:</p>
       <ul>
         <li>Supabase: base de datos, archivos y autenticación.</li>
         <li>Vercel: alojamiento del sitio.</li>

@@ -2,6 +2,12 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-13 (nombre Grapalia y precio USD 45)
+- **[Claude]** Pedido de Ramiro ("Corregí esos restos"):
+  - El nombre visible pasa de "Delta" a "Grapalia" en pantallas, títulos, manifiesto, términos, privacidad, correos de avisos y de comentarios, y la descripción de la suscripción de Mercado Pago. No cambian el repositorio, las tablas, las variables de entorno ni los nombres internos.
+  - `PRECIO_USD` pasa de 30 a 45. `/inicio` y `/registro` dejan de hablar de instalación sin cargo para las primeras plantas: la configuración a distancia va incluida, sin costo de instalación.
+  - README con el nombre Grapalia, el modelo comercial vigente y lo que falta fuera del código (`PRECIO_PLANTA_ARS`, remitente de correo, plantillas de WhatsApp, dominio).
+
 ## 2026-12-12 (IA con la clave de cada planta)
 - **[Claude]** La IA deja de ser un gasto de Delta (decisión de Ramiro: "no tenemos que poner cosas con IA si nos va a suponer un gasto extra, o a lo sumo que dejemos soporte para APIs pero que la paguen ellos su propia API"):
   - Nueva sección **Ajustes > IA de la planta** (solo DT o dueño): clave de API de Anthropic propia, comprobada al guardar, cifrada (AES-256-GCM, `IA_CLAVES_SECRETO`) y mostrada solo por sus últimos 4 caracteres. Interruptores por planta para leer COAs y para cargar planillas por foto, apagados por defecto.

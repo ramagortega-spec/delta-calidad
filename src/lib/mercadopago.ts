@@ -1,6 +1,7 @@
 // Cobro mensual por planta con Mercado Pago (suscripciones sin plan asociado, API /preapproval).
 // Solo servidor. Sin MERCADOPAGO_ACCESS_TOKEN y PRECIO_PLANTA_ARS el cobro queda apagado.
-// Precio de referencia decidido por Ramiro: USD 30 por planta por mes (2026-12-11). Mercado Pago
+// Precio de referencia decidido por Ramiro: USD 45 por planta por mes, sin costo de instalación
+// (2026-12-12; antes USD 30). Mercado Pago
 // cobra en pesos, así que el monto en ARS se fija a mano en PRECIO_PLANTA_ARS y se actualiza
 // cuando haga falta (las suscripciones ya creadas mantienen su monto).
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -8,7 +9,7 @@ import { envVar } from "@/lib/env";
 import type { PlanEstado } from "@/lib/types";
 
 const API = "https://api.mercadopago.com";
-export const PRECIO_USD = 30;
+export const PRECIO_USD = 45;
 
 export function precioPlantaArs(): number | null {
   const n = Number(envVar("PRECIO_PLANTA_ARS"));
@@ -54,7 +55,7 @@ export function crearSuscripcion(p: {
   return llamar<Suscripcion>("/preapproval", {
     method: "POST",
     body: JSON.stringify({
-      reason: `Delta: ${p.plantName}`.slice(0, 120),
+      reason: `Grapalia: ${p.plantName}`.slice(0, 120),
       external_reference: p.plantId,
       payer_email: p.payerEmail,
       back_url: p.backUrl,

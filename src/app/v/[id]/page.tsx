@@ -40,7 +40,7 @@ export default function VerificarPage({ params }: { params: Promise<{ id: string
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
           <ShieldCheck className="h-5 w-5" />
         </span>
-        <span className="text-lg font-semibold tracking-tight">Delta · Verificación de documento</span>
+        <span className="text-lg font-semibold tracking-tight">Grapalia · Verificación de documento</span>
       </div>
 
       {!data && !error && <p className="text-sm text-slate-500">Verificando…</p>}
@@ -96,7 +96,7 @@ export default function VerificarPage({ params }: { params: Promise<{ id: string
         </div>
       )}
       <p className="mt-6 text-xs text-slate-500">
-        Delta guarda cada registro con la hora del servidor y la firma del operario. Ningún registro se puede editar
+        Grapalia guarda cada registro con la hora del servidor y la firma del operario. Ningún registro se puede editar
         ni borrar: las correcciones quedan como enmiendas visibles.
       </p>
     </main>

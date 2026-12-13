@@ -381,7 +381,7 @@ function NuevoLote({
       {insumos.map((x, i) => (
         <div key={i} className="grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-[2fr_1fr_auto]">
           <select className={input} value={x.receptionLogId} onChange={(e) => cambiar(i, "receptionLogId", e.target.value)}>
-            <option value="">Cargar a mano (no pasó por la recepción de Delta)</option>
+            <option value="">Cargar a mano (no pasó por la recepción de Grapalia)</option>
             {recepciones.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.product} · {r.supplier}

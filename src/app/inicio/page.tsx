@@ -25,7 +25,7 @@ import { PRECIO_USD } from "@/lib/mercadopago";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: "Delta · Registros de BPM sin papel para plantas de alimentos" },
+  title: { absolute: "Grapalia · Registros de BPM sin papel para plantas de alimentos" },
 };
 
 const FUNCIONES = [
@@ -37,7 +37,7 @@ const FUNCIONES = [
   {
     icono: Thermometer,
     titulo: "Temperaturas con alerta",
-    texto: "Si una cámara sale de rango, Delta abre el desvío solo y lo marca en el tablero.",
+    texto: "Si una cámara sale de rango, Grapalia abre el desvío solo y lo marca en el tablero.",
   },
   {
     icono: ClipboardList,
@@ -72,7 +72,7 @@ const FUNCIONES = [
 ];
 
 const PASOS = [
-  { titulo: "Creás tu planta", texto: "Elegís el rubro y Delta arma los puntos de control típicos. Después los ajustás vos." },
+  { titulo: "Creás tu planta", texto: "Elegís el rubro y Grapalia arma los puntos de control típicos. Después los ajustás vos." },
   { titulo: "Pegás los carteles QR", texto: "Imprimís un cartel por equipo o sector y le das un PIN a cada operario." },
   { titulo: "La planta carga sola", texto: "Vos ves el tablero al día, lo que falta y los desvíos abiertos, desde cualquier lado." },
 ];
@@ -95,7 +95,7 @@ const PREGUNTAS = [
     r: "Sí. Con un solo usuario cambiás de planta desde la barra superior y ves qué falta en todas.",
   },
   {
-    p: "¿Mis datos quedan atados a Delta?",
+    p: "¿Mis datos quedan atados a Grapalia?",
     r: "No. Desde Ajustes descargás todos los datos de tu planta cuando quieras.",
   },
 ];
@@ -149,7 +149,7 @@ export default function InicioPage() {
                 Los registros de BPM de tu planta, al día y listos para el inspector.
               </h1>
               <p className="mt-5 text-lg text-slate-600">
-                Delta reemplaza las planillas en papel: los operarios cargan desde el celular con un QR, los desvíos se
+                Grapalia reemplaza las planillas en papel: los operarios cargan desde el celular con un QR, los desvíos se
                 siguen hasta cerrarse y la carpeta de inspección se arma sola.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -277,7 +277,7 @@ export default function InicioPage() {
                   "Operarios ilimitados",
                   "Todos los registros, la carpeta y el informe del DT",
                   "Usuarios para el dueño y el DT",
-                  "Instalación sin cargo para las primeras plantas",
+                  "Configuración a distancia incluida, sin costo de instalación",
                 ].map((t) => (
                   <li key={t} className="flex gap-2">
                     <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> {t}

@@ -47,7 +47,7 @@ export interface InsumoTrazado {
   producto: string;
   proveedor: string | null;
   lote: string | null;
-  recepcion: string | null; // fecha de recepción (ISO), si vino de Delta
+  recepcion: string | null; // fecha de recepción (ISO), si vino de Grapalia
   receptionLogId: string | null;
   cantidad: string | null;
 }
@@ -210,10 +210,10 @@ export function borradorAviso(r: ResultadoRetiro, planta: { name: string; rne?: 
     `Motivo: [describir el problema de inocuidad detectado] relacionado con ${motivo}.`,
     "",
     `Productos y lotes involucrados (${r.lotes.length}):`,
-    ...(lineasLotes.length ? lineasLotes : ["- Ninguno registrado en Delta"]),
+    ...(lineasLotes.length ? lineasLotes : ["- Ninguno registrado en Grapalia"]),
     "",
     `Distribución (${r.clientes.length} clientes):`,
-    ...(lineasClientes.length ? lineasClientes : ["- Sin despachos registrados en Delta"]),
+    ...(lineasClientes.length ? lineasClientes : ["- Sin despachos registrados en Grapalia"]),
     "",
     "Medidas tomadas: [inmovilización del stock, aviso a los clientes, retiro del mercado, destino del producto].",
     "Contacto: [nombre, teléfono y correo del responsable].",

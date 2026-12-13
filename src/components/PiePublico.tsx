@@ -28,7 +28,7 @@ export function PiePublico({ contacto }: { contacto: Contacto }) {
           )}
         </nav>
       </div>
-      <p className="border-t border-slate-100 py-4 text-center text-xs text-slate-400">© {new Date().getFullYear()} Delta</p>
+      <p className="border-t border-slate-100 py-4 text-center text-xs text-slate-400">© {new Date().getFullYear()} Grapalia</p>
     </footer>
   );
 }
