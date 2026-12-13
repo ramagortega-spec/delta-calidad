@@ -9,12 +9,32 @@ import { createHash, randomUUID } from "node:crypto";
 import { diaAR } from "@/lib/agenda";
 import { limitesTexto } from "@/lib/recepciones";
 import { programarAvisoDesvio } from "@/lib/avisos";
+import { pccDelPunto } from "@/lib/haccp";
 import { MENSAJE_PIN_INCORRECTO, mensajeBloqueo, verificarPin } from "@/lib/pin";
 import { BPM, BpmError, esBpm, evaluarBpm, type EvaluacionBpm } from "@/lib/bpm";
 import type { CapaSeverity, Checkpoint, CoaStatus, CoaValue, FirmaBpm, MaterialSpec } from "@/lib/types";
 
 export const SEVERITIES: CapaSeverity[] = ["baja", "media", "alta", "critica"];
 export const clean = (s: unknown, max = 1000) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+
+/**
+ * Si el punto de control monitorea un PCC del plan HACCP, la CAPA del desvío sube a crítica y
+ * nombra el PCC y su límite crítico. Sin plan o sin la migración, la CAPA queda como siempre.
+ */
+async function conPcc(
+  db: SupabaseClient,
+  plantId: string,
+  cpId: string,
+  capa: { severity: CapaSeverity; title: string; description: string }
+) {
+  const pcc = await pccDelPunto(db, plantId, cpId).catch(() => null);
+  if (!pcc) return capa;
+  return {
+    severity: "critica" as CapaSeverity,
+    title: `${pcc.codigo}: ${capa.title}`.slice(0, 300),
+    description: `${capa.description} Desvío de un punto crítico de control del plan HACCP (${pcc.codigo}, ${pcc.etapa}): límite crítico ${pcc.limite}.`.trim(),
+  };
+}
 
 export class CargaError extends Error {
   constructor(message: string, public status = 400) {
@@ -370,10 +390,11 @@ export async function guardarLectura(
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "temperature_alert",
-        severity: "alta",
-        title: `Temperatura fuera de rango en ${cp.name} (${temp} °C)`,
-        description:
-          `Lectura registrada: ${temp} °C (rango permitido: ${cp.min_temp} a ${cp.max_temp} °C).${cuando} ${notes ?? ""}`.trim(),
+        ...(await conPcc(db, plant.id, cp.id, {
+          severity: "alta",
+          title: `Temperatura fuera de rango en ${cp.name} (${temp} °C)`,
+          description: `Lectura registrada: ${temp} °C (rango permitido: ${cp.min_temp} a ${cp.max_temp} °C).${cuando} ${notes ?? ""}`.trim(),
+        })),
         corrective_action: corrective,
         responsible,
         status: "abierta",
@@ -416,9 +437,11 @@ export async function guardarLectura(
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "poes_alert",
-        severity: "media",
-        title: `Desvío POES en ${cp.name} (${shift})`,
-        description: `Ítems no conformes: ${failed}.${cuando} ${notes ?? ""}`.trim(),
+        ...(await conPcc(db, plant.id, cp.id, {
+          severity: "media",
+          title: `Desvío POES en ${cp.name} (${shift})`,
+          description: `Ítems no conformes: ${failed}.${cuando} ${notes ?? ""}`.trim(),
+        })),
         corrective_action: corrective || "Re-limpieza y verificación inmediata",
         responsible,
         status: "abierta",
@@ -605,9 +628,11 @@ export async function guardarLectura(
         plant_id: plant.id,
         checkpoint_id: cp.id,
         source: "bpm_alert",
-        severity: ev.severidad,
-        title: `${def.nombre} no conforme en ${cp.name}`,
-        description: `${ev.resumen}. No conforme: ${ev.fallas.join("; ")}. ${notes ?? ""}`.trim(),
+        ...(await conPcc(db, plant.id, cp.id, {
+          severity: ev.severidad,
+          title: `${def.nombre} no conforme en ${cp.name}`,
+          description: `${ev.resumen}. No conforme: ${ev.fallas.join("; ")}. ${notes ?? ""}`.trim(),
+        })),
         corrective_action: corrective || null,
         responsible,
         status: "abierta",
