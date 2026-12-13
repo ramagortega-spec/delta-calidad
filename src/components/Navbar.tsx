@@ -7,6 +7,7 @@ import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo,
 import { usePlant } from "@/components/PlantProvider";
 import { acceso } from "@/lib/plan-acceso";
 import { FormComentario } from "@/components/FormComentario";
+import { ListChecks, ShieldAlert } from "lucide-react";
 
 const fechaCorta = (iso: string) =>
   new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "long", timeZone: "America/Argentina/Buenos_Aires" });
@@ -56,6 +57,8 @@ export function Navbar() {
     { href: "/informe", label: "Informe DT", icon: FileSignature },
     { href: "/especificaciones", label: "COAs", icon: FlaskConical },
     { href: "/trazabilidad", label: "Lotes", icon: Boxes },
+    { href: "/haccp", label: "HACCP", icon: ShieldAlert },
+    { href: "/autoinspeccion", label: "Autoinspección", icon: ListChecks },
     { href: "/auditoria", label: "Carpeta", icon: FileText },
     { href: "/qr", label: "QR", icon: QrCode },
     { href: "/configuracion", label: "Ajustes", icon: Settings },
