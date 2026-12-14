@@ -130,6 +130,7 @@ export function Navbar() {
         aria-label="Planta"
         value={plant?.slug ?? ""}
         onChange={(e) => selectPlant(e.target.value)}
+        title={plant?.name}
         className="w-full truncate rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700"
       >
         {plants.map((p) => (
@@ -139,9 +140,7 @@ export function Navbar() {
         ))}
       </select>
     ) : plant ? (
-      <p className="truncate px-1 text-sm text-slate-500" title={plant.name}>
-        {plant.name}
-      </p>
+      <p className="break-words px-1 text-sm leading-snug text-slate-500">{plant.name}</p>
     ) : null;
 
   const menu = (
