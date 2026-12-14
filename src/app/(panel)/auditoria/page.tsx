@@ -6,13 +6,11 @@ import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
 import CoaCelda from "@/components/CoaCelda";
-import { coaEstadoTexto, coaFueraTexto, fallasRecepcion } from "@/lib/recepciones";
+import { fallasRecepcion } from "@/lib/recepciones";
 import type { BpmLog, Capa, Checkpoint, DtActivity, IssuedDocument, PoesLog, ReceptionLog, TemperatureLog } from "@/lib/types";
-import { BPM } from "@/lib/bpm";
 import { TablaBpm } from "@/components/TablaBpm";
 import { ListaCorrecciones } from "@/components/CorreccionForm";
 import {
-  cambiosTexto,
   estaAnulado,
   porRegistro,
   recepcionVigente,
@@ -22,9 +20,12 @@ import {
 import { LinksInspeccion } from "@/components/LinksInspeccion";
 import { VerificacionQR } from "@/components/VerificacionQR";
 import { descargarCsv } from "@/lib/csv";
+import { filasAuditoria } from "@/lib/auditoria-csv";
 import { diaAR } from "@/lib/agenda";
 import { usePlant } from "@/components/PlantProvider";
 import { fetchAmendments, latestAmendments } from "@/lib/amendments";
+import { textoPeriodo, type PlanillaPapel } from "@/lib/papel";
+import { listaMaestra, POE_COLUMNAS, type PoeDocumento } from "@/lib/poe";
 
 export default function AuditReportPage() {
   const { plant, displayName } = usePlant();
@@ -37,6 +38,8 @@ export default function AuditReportPage() {
   const [recepciones, setRecepciones] = useState<ReceptionLog[]>([]);
   const [actividades, setActividades] = useState<DtActivity[]>([]);
   const [bpmLogs, setBpmLogs] = useState<BpmLog[]>([]);
+  const [papel, setPapel] = useState<PlanillaPapel[]>([]);
+  const [poeDocs, setPoeDocs] = useState<PoeDocumento[]>([]);
   const [correcciones, setCorrecciones] = useState<Map<string, Correccion[]>>(new Map());
   const [rango, setRango] = useState<{ desde: string; hasta: string } | null>(null);
   const [doc, setDoc] = useState<IssuedDocument | null>(null);
@@ -62,7 +65,7 @@ export default function AuditReportPage() {
       setDoc(null);
       setEmitError(null);
 
-      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes] = await Promise.all([
+      const [cpRes, tempRes, poesRes, capaRes, recRes, actRes, bpmRes, papelRes, poeRes] = await Promise.all([
         supabase.from("checkpoints").select("*").eq("plant_id", currentPlant.id),
         supabase
           .from("temperature_logs")
@@ -104,7 +107,22 @@ export default function AuditReportPage() {
           .eq("plant_id", currentPlant.id)
           .gte("recorded_at", sinceIso)
           .order("recorded_at", { ascending: false }),
+        // Planillas en papel archivadas que cubren algún día del período (si falta la migración, vacío).
+        supabase
+          .from("planillas_papel")
+          .select(
+            "id, plant_id, checkpoint_id, periodo_desde, periodo_hasta, sha256, media_type, bytes, nota, origen, operator_name, subida_por_nombre, created_at, anulado_at, anulado_motivo, anulado_por_nombre"
+          )
+          .eq("plant_id", currentPlant.id)
+          .gte("periodo_hasta", diaAR(sinceIso))
+          .lte("periodo_desde", diaAR(hastaIso))
+          .order("periodo_desde", { ascending: true })
+          .order("created_at", { ascending: true }),
+        // POE: todas las versiones; la lista maestra se arma con la vigencia al final del período.
+        supabase.from("poe_documentos").select(POE_COLUMNAS).eq("plant_id", currentPlant.id).lte("created_at", hastaIso),
       ]);
+      setPoeDocs(poeRes.error ? [] : ((poeRes.data ?? []) as unknown as PoeDocumento[]));
+      setPapel(papelRes.error ? [] : ((papelRes.data ?? []) as PlanillaPapel[]));
       setRango({ desde: sinceIso, hasta: hastaIso });
       setRecepciones(recRes.error ? [] : ((recRes.data ?? []) as ReceptionLog[]));
       setActividades(actRes.error ? [] : ((actRes.data ?? []) as DtActivity[]));
@@ -143,12 +161,23 @@ export default function AuditReportPage() {
 
   const cpMap = useMemo(() => new Map(checkpoints.map((c) => [c.id, c.name])), [checkpoints]);
   const cpPorId = useMemo(() => new Map(checkpoints.map((c) => [c.id, c])), [checkpoints]);
+  const enRango = (iso: string) =>
+    !!rango && Date.parse(iso) >= Date.parse(rango.desde) && Date.parse(iso) <= Date.parse(rango.hasta);
+  const poesVigentes = useMemo(() => (rango ? listaMaestra(poeDocs, rango.hasta) : []), [poeDocs, rango]);
+  // Versiones que se publicaron o dejaron de regir dentro del período.
+  const poesCambios = useMemo(
+    () =>
+      rango
+        ? [...poeDocs]
+            .filter((d) => enRango(d.created_at) || (d.reemplazado_at !== null && enRango(d.reemplazado_at)))
+            .sort((a, b) => (a.codigo === b.codigo ? a.version - b.version : a.codigo.localeCompare(b.codigo, "es")))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [poeDocs, rango]
+  );
+  const secPoe = papel.length > 0 ? 8 : 7;
   const outOfRangeCount = tempLogs.filter((t) => (tempAmend.get(t.id) ?? t).is_out_of_range).length;
   const amendCount = tempAmend.size + poesAmend.size + correcciones.size;
-  const correccionesCsv = (id: string) =>
-    (correcciones.get(id) ?? [])
-      .map((c) => `${formatDateTimeAR(c.created_at)} ${c.anula ? "ANULADO" : cambiosTexto(c)}: ${c.reason} (${c.created_by_name})`)
-      .join(" | ");
   const openCapasCount = capas.filter((c) => c.status !== "cerrada").length;
   const generatedAt = formatDateTimeAR(doc?.issued_at ?? new Date().toISOString());
   const rechazadas = recepciones.filter(
@@ -175,90 +204,18 @@ export default function AuditReportPage() {
 
   const exportarCsv = () => {
     if (!plant) return;
-    const filas: (string | number | null)[][] = [
-      ["Tipo", "Fecha y hora", "Punto de control", "Valor", "Resultado", "Detalle", "Operario", "Enmienda"],
-    ];
-    for (const orig of tempLogs) {
-      const a = tempAmend.get(orig.id);
-      const t = a ?? orig;
-      filas.push([
-        "Temperatura",
-        formatDateTimeAR(momentoControl(orig)),
-        cpMap.get(orig.checkpoint_id) ?? "",
-        `${t.recorded_temp} °C (${t.min_allowed} a ${t.max_allowed})`,
-        t.is_out_of_range ? "Fuera de rango" : "OK",
-        t.corrective_action || t.notes || "",
-        orig.operator_name,
-        a ? `${formatDateTimeAR(a.recorded_at)} ${a.amendment_reason ?? ""} (orig. ${orig.recorded_temp} °C)` : "",
-      ]);
-    }
-    for (const orig of poesLogs) {
-      const a = poesAmend.get(orig.id);
-      const p = a ?? orig;
-      const fallas = p.items_checked.filter((i) => !i.ok).map((i) => i.item).join("; ");
-      filas.push([
-        "POES",
-        formatDateTimeAR(momentoControl(orig)),
-        cpMap.get(orig.checkpoint_id) ?? "",
-        `${p.items_checked.filter((i) => i.ok).length}/${p.items_checked.length} ítems`,
-        p.all_passed ? "OK" : "Con observaciones",
-        [p.shift, p.sanitizer_used, fallas && `No conforme: ${fallas}`, p.notes].filter(Boolean).join(" · "),
-        orig.operator_name,
-        a ? `${formatDateTimeAR(a.recorded_at)} ${a.amendment_reason ?? ""}` : "",
-      ]);
-    }
-    for (const orig of recepciones) {
-      const r = recepcionVigente(orig, correcciones.get(orig.id));
-      filas.push([
-        "Recepción",
-        formatDateTimeAR(r.recorded_at),
-        cpMap.get(r.checkpoint_id) ?? "",
-        `${r.product} · ${r.supplier} · lote ${r.lot ?? "-"} · vence ${r.expiry_date ?? "-"}${r.recorded_temp !== null ? ` · ${r.recorded_temp} °C` : ""}`,
-        estaAnulado(correcciones.get(orig.id)) ? "Anulada" : r.accepted ? "Aceptada" : "Rechazada",
-        [
-          `COA: ${coaEstadoTexto(r)}${r.coa_sha256 ? ` (SHA-256 ${r.coa_sha256})` : ""}`,
-          coaFueraTexto(r) && `Fuera de especificación: ${coaFueraTexto(r)}`,
-          ...fallasRecepcion(r)
-            .filter((f) => !f.startsWith("COA"))
-            .map((f) => (f === "llegó vencido" ? f : `${f} no conforme`)),
-          r.rejection_reason,
-          r.notes,
-        ].filter(Boolean).join(" · "),
-        r.operator_name,
-        correccionesCsv(orig.id),
-      ]);
-    }
-    for (const c of capas) {
-      filas.push([
-        "Desvío / CAPA",
-        formatDateTimeAR(c.created_at),
-        c.checkpoint_id ? cpMap.get(c.checkpoint_id) ?? "" : "",
-        c.severity,
-        c.status.replace("_", " "),
-        [c.title, c.description, c.root_cause && `Causa raíz: ${c.root_cause}`, c.corrective_action && `AC: ${c.corrective_action}`, c.closed_at && `Cerrada: ${formatDateAR(c.closed_at)}`].filter(Boolean).join(" · "),
-        c.reported_by,
-        "",
-      ]);
-    }
-    for (const b of bpmLogs) {
-      filas.push([
-        BPM[b.control_type]?.nombre ?? b.control_type,
-        formatDateTimeAR(b.recorded_at),
-        cpMap.get(b.checkpoint_id) ?? "",
-        b.resumen,
-        estaAnulado(correcciones.get(b.id)) ? "Anulado" : b.conforme ? "Conforme" : "No conforme",
-        [
-          b.fallas.length ? `No conforme: ${b.fallas.join("; ")}` : "",
-          b.firmas?.length ? `Asistentes: ${b.firmas.map((f) => f.name).join(", ")}` : "",
-          b.notes,
-        ].filter(Boolean).join(" · "),
-        b.operator_name,
-        correccionesCsv(b.id),
-      ]);
-    }
-    for (const a of actividades) {
-      filas.push(["Bitácora DT", a.activity_date, "", a.kind, "", a.description, a.author_name, ""]);
-    }
+    const filas = filasAuditoria({
+      tempLogs,
+      tempAmend,
+      poesLogs,
+      poesAmend,
+      recepciones,
+      capas,
+      bpmLogs,
+      actividades,
+      correcciones,
+      cpMap,
+    });
     descargarCsv(`delta-${plant.slug}-${diaAR(new Date())}.csv`, filas);
   };
 
@@ -397,6 +354,12 @@ export default function AuditReportPage() {
                       ["4. Desvíos y acciones correctivas", "CAA art. 18 bis IV.c (HACCP)", capas.length],
                       ["5. Actividades del Director Técnico", "CAA art. 17 (Res. Conj. 6/2025)", actividades.length],
                       ["6. Otros registros BPM (plagas, agua, calibración, capacitaciones, alérgenos, carnets)", "Res. GMC 80/96 (BPM)", bpmLogs.length],
+                      ...(papel.length
+                        ? [["7. Planillas en papel archivadas (fotos)", "Res. GMC 80/96 (documentación y registros)", papel.length]]
+                        : []),
+                      ...(poesVigentes.length
+                        ? [[`${secPoe}. Procedimientos (POE) vigentes`, "CAA art. 18 bis; Res. SENASA 233/98 cap. XXXI", poesVigentes.length]]
+                        : []),
                     ].map(([sec, req, n]) => (
                       <tr key={String(sec)}>
                         <td className="py-1.5 pr-2 font-medium text-slate-900">{sec}</td>
@@ -730,6 +693,113 @@ export default function AuditReportPage() {
                 </h2>
                 <TablaBpm logs={bpmLogs} puntos={cpPorId} detalle correcciones={correcciones} />
               </section>
+
+              {/* 7. Planillas en papel archivadas */}
+              {papel.length > 0 && (
+                <section className="print-break-inside-avoid">
+                  <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                    7. Planillas en papel archivadas
+                    <span className="ml-2 text-xs font-normal text-slate-500">Fotos de las planillas completadas a mano</span>
+                  </h2>
+                  <p className="mb-2 text-xs text-slate-600">
+                    Cada foto se archivó tal cual, con la firma de quien la subió y su huella SHA-256. El papel original queda
+                    en planta.
+                  </p>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-300 text-slate-600">
+                        <th className="py-1.5 pr-2">Período</th>
+                        <th className="py-1.5 pr-2">Punto de control</th>
+                        <th className="py-1.5 pr-2">Archivada</th>
+                        <th className="py-1.5 pr-2">Huella</th>
+                        <th className="no-print py-1.5">Foto</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {papel.map((h) => (
+                        <tr key={h.id} className={h.anulado_at ? "text-slate-400" : ""}>
+                          <td className="py-1.5 pr-2">{textoPeriodo(h.periodo_desde, h.periodo_hasta)}</td>
+                          <td className="py-1.5 pr-2">
+                            {cpMap.get(h.checkpoint_id) ?? "—"}
+                            {h.nota && <span className="block text-slate-500">{h.nota}</span>}
+                          </td>
+                          <td className="py-1.5 pr-2">
+                            {formatDateTimeAR(h.created_at)} · {h.subida_por_nombre}
+                            {h.anulado_at && (
+                              <span className="block text-red-700">
+                                Anulada por {h.anulado_por_nombre}: {h.anulado_motivo}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-1.5 pr-2 font-mono text-[10px]">{h.sha256.slice(0, 16)}…</td>
+                          <td className="no-print py-1.5">
+                            <a href={`/api/papel/${h.id}/foto`} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                              Ver
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
+
+              {/* Lista maestra de POE */}
+              {poesVigentes.length > 0 && (
+                <section className="print-break-inside-avoid">
+                  <h2 className="mb-2 border-b border-slate-200 pb-1 text-base font-bold text-slate-900">
+                    {secPoe}. Procedimientos (POE) vigentes
+                    <span className="ml-2 text-xs font-normal text-slate-500">Lista maestra al final del período</span>
+                  </h2>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-300 text-slate-600">
+                        <th className="py-1.5 pr-2">Código</th>
+                        <th className="py-1.5 pr-2">Título</th>
+                        <th className="py-1.5 pr-2">Versión</th>
+                        <th className="py-1.5 pr-2">Rige desde</th>
+                        <th className="py-1.5 pr-2">Huella</th>
+                        <th className="no-print py-1.5">Archivo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {poesVigentes.map((d) => (
+                        <tr key={d.id}>
+                          <td className="py-1.5 pr-2 font-medium">{d.codigo}</td>
+                          <td className="py-1.5 pr-2">{d.titulo}</td>
+                          <td className="py-1.5 pr-2">{d.version}</td>
+                          <td className="py-1.5 pr-2">{d.vigente_desde.split("-").reverse().join("/")}</td>
+                          <td className="py-1.5 pr-2 font-mono text-[10px]">{d.sha256.slice(0, 16)}…</td>
+                          <td className="no-print py-1.5">
+                            <a href={`/api/poe/${d.id}/archivo`} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                              Ver
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {poesCambios.length > 0 && (
+                    <div className="mt-3 text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">Cambios en el período</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {poesCambios.map((d) => (
+                          <li key={d.id}>
+                            {d.codigo} v{d.version}:{" "}
+                            {enRango(d.created_at) ? `publicada el ${formatDateAR(d.created_at)}` : "ya regía"}
+                            {d.motivo ? ` (${d.motivo})` : ""}
+                            {d.reemplazado_at && enRango(d.reemplazado_at)
+                              ? d.reemplazado_por
+                                ? `; reemplazada el ${formatDateAR(d.reemplazado_at)}`
+                                : `; dada de baja el ${formatDateAR(d.reemplazado_at)} (${d.baja_motivo})`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Bloque de firmas */}
               <footer className="print-break-inside-avoid mt-12 grid grid-cols-2 gap-10 border-t border-slate-200 pt-10 text-center text-xs text-slate-600">

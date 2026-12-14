@@ -35,6 +35,8 @@ const TABLAS = [
   "coa_lecturas_ia",
   "record_corrections",
   "colas_telefonos",
+  "planillas_papel",
+  "poe_documentos",
 ] as const;
 
 const SECRETOS = new Set(["pin_hash", "token_hash"]);
@@ -94,6 +96,8 @@ export async function armarExportacion(
   sumar("evidencias", "capa_evidencias", "path", "sha256");
   sumar("planillas", "photo_imports", "image_path", "image_sha256");
   sumar("coas", "coas_previos", "path", "sha256");
+  sumar("planillas", "planillas_papel", "path", "sha256");
+  sumar("poe", "poe_documentos", "path", "sha256");
 
   const exportado = {
     formato: "delta-exportacion-v1",

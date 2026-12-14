@@ -8,7 +8,9 @@ import { RUBROS } from "@/lib/plantillas";
 import { FormularioRegistro } from "./FormularioRegistro";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Prueba gratis" };
+export function generateMetadata(): Metadata {
+  return { title: pruebaGratisHabilitada() ? "Prueba gratis" : "Sumá tu planta" };
+}
 
 export default function RegistroPage() {
   const habilitada = pruebaGratisHabilitada();
