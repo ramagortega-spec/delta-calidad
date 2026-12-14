@@ -97,6 +97,37 @@ export function recepcionVigente(r: ReceptionLog, cs: Correccion[] | undefined):
   return out;
 }
 
+const limpiar = (s: unknown, max = 500) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+
+/** Normaliza el valor nuevo de un campo de recepción; lanza un error con el mensaje para el DT. */
+export function valorRecepcion(campo: string, v: unknown): string | number | boolean | null {
+  switch (campo) {
+    case "lot":
+    case "quantity":
+    case "rejection_reason":
+      return limpiar(v, 200) || null;
+    case "expiry_date": {
+      const s = limpiar(v, 10);
+      if (!s) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
+        throw new Error("Fecha de vencimiento inválida.");
+      }
+      return s;
+    }
+    case "recorded_temp": {
+      if (v === null || v === "" || v === undefined) return null;
+      const n = Number(String(v).replace(",", "."));
+      if (!Number.isFinite(n) || n < -60 || n > 150) throw new Error("Ingresá una temperatura válida.");
+      return n;
+    }
+    case "accepted":
+      if (typeof v !== "boolean") throw new Error("Elegí si la recepción se acepta o se rechaza.");
+      return v;
+    default:
+      throw new Error("Campo no corregible.");
+  }
+}
+
 /** Texto de un valor para mostrar: "Aceptada", "12/03/2027", "4 °C", "—". */
 export function valorTexto(campo: string, v: CampoCorregido["antes"]): string {
   if (v === null || v === undefined || v === "") return "—";

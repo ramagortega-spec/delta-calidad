@@ -87,8 +87,8 @@ const PREGUNTAS = [
     r: "Una carpeta ordenada por requisito legal, en PDF o Excel, con un QR que permite comprobar que los registros no se modificaron. También podés darle un enlace de solo lectura que vence solo.",
   },
   {
-    p: "¿Se pueden borrar o cambiar registros?",
-    r: "No. Cada registro queda con la hora del servidor y la firma de quien lo cargó. Las correcciones quedan como enmiendas visibles, con motivo.",
+    p: "¿Se pueden corregir los registros si alguien se equivoca?",
+    r: "Sí, sin perder el original. Quien cargó el registro tiene 15 minutos para corregir un error de tipeo con su PIN; después, lo corrige el Director Técnico desde el panel. En los dos casos el dato original queda a la vista, con el valor corregido, quién lo cambió, cuándo y por qué. Nada se borra, así que los errores se corrigen pero los registros no se pueden falsear.",
   },
   {
     p: "¿Sirve si soy DT de varias plantas?",

@@ -242,9 +242,13 @@ export function compararCoa(spec: MaterialSpec | null, valores: unknown): CoaVal
   });
 }
 
+export type TablaRegistro = "temperature_logs" | "poes_logs" | "reception_logs" | "bpm_logs";
+
 export interface Resultado {
   outOfRange: boolean;
   capaCreated: boolean;
+  /** Registro guardado (para que el operario lo pueda corregir dentro de la ventana). */
+  registro?: { tabla: TablaRegistro; id: string };
   /** El registro ya había llegado (reintento de una carga sin conexión): no se guardó de nuevo. */
   duplicado?: boolean;
 }
@@ -368,7 +372,7 @@ export async function guardarLectura(
   if (cp.control_type === "temperature") {
     const temp = Number(l.recordedTemp);
     const out = (cp.min_temp !== null && temp < cp.min_temp) || (cp.max_temp !== null && temp > cp.max_temp);
-    const { error } = await db.from("temperature_logs").insert({
+    const { data: fila, error } = await db.from("temperature_logs").insert({
       plant_id: plant.id,
       checkpoint_id: cp.id,
       recorded_temp: temp,
@@ -381,7 +385,7 @@ export async function guardarLectura(
       corrective_action: out ? corrective : null,
       ...extra,
       ...envio,
-    });
+    }).select("id").single();
     if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
@@ -405,7 +409,7 @@ export async function guardarLectura(
       capaCreated = !capaErr;
       if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
-    return { outOfRange: out, capaCreated };
+    return { outOfRange: out, capaCreated, registro: fila ? { tabla: "temperature_logs", id: fila.id as string } : undefined };
   }
 
   if (cp.control_type === "poes") {
@@ -414,7 +418,7 @@ export async function guardarLectura(
     const allPassed = items.every((i) => i.ok);
     const shift = clean(l.shift, 60) || "Sin turno";
     const evidenciaCols = evidencia ? await subirEvidencia(db, plant.id, evidencia) : {};
-    const { error } = await db.from("poes_logs").insert({
+    const { data: fila, error } = await db.from("poes_logs").insert({
       plant_id: plant.id,
       checkpoint_id: cp.id,
       shift,
@@ -427,7 +431,7 @@ export async function guardarLectura(
       ...extra,
       ...envio,
       ...evidenciaCols,
-    });
+    }).select("id").single();
     if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
@@ -452,7 +456,7 @@ export async function guardarLectura(
       capaCreated = !capaErr;
       if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
-    return { outOfRange: !allPassed, capaCreated };
+    return { outOfRange: !allPassed, capaCreated, registro: fila ? { tabla: "poes_logs", id: fila.id as string } : undefined };
   }
 
   if (cp.control_type === "reception") {
@@ -526,7 +530,7 @@ export async function guardarLectura(
     }
     const lot = clean(l.lot, 100) || null;
     const rejection = accepted ? null : clean(l.rejectionReason);
-    const { error } = await db.from("reception_logs").insert({
+    const { data: fila, error } = await db.from("reception_logs").insert({
       plant_id: plant.id,
       checkpoint_id: cp.id,
       operator_id: operatorId,
@@ -551,7 +555,7 @@ export async function guardarLectura(
       expired_on_arrival: expiredOnArrival,
       ...coaCols,
       ...envio,
-    });
+    }).select("id").single();
     if (yaGuardado(error, envio)) return DUPLICADO;
     if (error?.code === "23505" && /coa_previo/.test(error.message)) {
       throw new CargaError("Ese COA del proveedor ya se usó en otra recepción.", 409);
@@ -595,7 +599,7 @@ export async function guardarLectura(
       capaCreated = !capaErr;
       if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
-    return { outOfRange: conObs, capaCreated };
+    return { outOfRange: conObs, capaCreated, registro: fila ? { tabla: "reception_logs", id: fila.id as string } : undefined };
   }
 
   if (esBpm(cp.control_type)) {
@@ -604,7 +608,7 @@ export async function guardarLectura(
     const def = BPM[tipo];
     const ev = evaluar(ctx, l);
     const firmas = def.firmas ? await firmasAsistentes(db, ctx, l) : [];
-    const { error } = await db.from("bpm_logs").insert({
+    const { data: fila, error } = await db.from("bpm_logs").insert({
       plant_id: plant.id,
       checkpoint_id: cp.id,
       control_type: tipo,
@@ -619,7 +623,7 @@ export async function guardarLectura(
       firmas,
       notes,
       ...envio,
-    });
+    }).select("id").single();
     if (yaGuardado(error, envio)) return DUPLICADO;
     if (error) throw new CargaError("No se pudo guardar el registro.", 500);
     let capaCreated = false;
@@ -642,7 +646,7 @@ export async function guardarLectura(
       capaCreated = !capaErr;
       if (!capaErr) programarAvisoDesvio(capaRow?.id);
     }
-    return { outOfRange: !ev.conforme, capaCreated };
+    return { outOfRange: !ev.conforme, capaCreated, registro: fila ? { tabla: "bpm_logs", id: fila.id as string } : undefined };
   }
 
   // Reporte de desvío / CAPA

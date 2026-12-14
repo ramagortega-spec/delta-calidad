@@ -2,6 +2,8 @@
 
 import { LogoIcono } from "@/components/Logo";
 import { FormComentario } from "@/components/FormComentario";
+import { CorregirRegistro, type Inicial } from "@/components/CorregirRegistro";
+import type { TablaRegistro } from "@/lib/registros";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -119,6 +121,9 @@ export default function OperatorQrPage() {
   const [guardadoSinSenal, setGuardadoSinSenal] = useState(false);
   // PIN para reintentar un registro guardado sin señal que el servidor rechazó (por ejemplo, PIN equivocado).
   const [pinReintento, setPinReintento] = useState<Record<string, string>>({});
+  // Corrección del operario dentro de la ventana (registro recién guardado con señal).
+  const [corregible, setCorregible] = useState<{ registro: { tabla: TablaRegistro; id: string }; hasta: string; inicial: Inicial } | null>(null);
+  const [avisoAnulado, setAvisoAnulado] = useState(false);
 
   // El atajo "Tablero" solo tiene sentido para el DT que entró desde el panel; el operario no tiene usuario.
   const [conSesion, setConSesion] = useState(false);
@@ -440,8 +445,28 @@ export default function OperatorQrPage() {
         error?: string;
         operatorName?: string;
         recordedAt?: string;
+        registro?: { tabla: TablaRegistro; id: string } | null;
+        corregibleHasta?: string | null;
       };
       if (!res.ok) throw new Error(data.error || "Error al guardar registro");
+      setAvisoAnulado(false);
+      setCorregible(
+        data.registro && data.corregibleHasta
+          ? {
+              registro: data.registro,
+              hasta: data.corregibleHasta,
+              inicial: {
+                recordedTemp: parsedTemp,
+                checked: checkpoint.checklist_items.map((_, idx) => Boolean(checkedMap[idx])),
+                lot,
+                expiryDate,
+                quantity,
+                accepted,
+                rejectionReason,
+              },
+            }
+          : null
+      );
 
       setPin("");
       setEvidenciaFile(null);
@@ -487,10 +512,29 @@ export default function OperatorQrPage() {
               ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Grapalia en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
               : "Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF."}
           </p>
+          {!guardadoSinSenal && corregible && checkpoint && (
+            <CorregirRegistro
+              key={corregible.registro.id}
+              checkpoint={checkpoint}
+              auth={{ plantSlug: params.plantSlug, qrCode: params.qrCode, token: qrToken ?? "" }}
+              registro={corregible.registro}
+              hasta={corregible.hasta}
+              inicial={corregible.inicial}
+              onAnulado={() => {
+                // Vuelve al formulario con los datos que había cargado, para corregirlos y enviar de nuevo.
+                setCorregible(null);
+                setSubmittedAt(null);
+                setError(null);
+                setAvisoAnulado(true);
+              }}
+            />
+          )}
           <div className="mt-6 flex flex-col gap-2">
             <button
               onClick={() => {
                 setSubmittedAt(null);
+                setCorregible(null);
+                setAvisoAnulado(false);
                 setTempValue("");
                 setNotes("");
                 setCorrectiveAction("");
@@ -691,6 +735,12 @@ export default function OperatorQrPage() {
                   </div>
                 );
               })}
+          </div>
+        )}
+
+        {avisoAnulado && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Registro anulado (queda visible y tachado para el encargado). Revisá los datos, corregí lo que estaba mal y volvé a guardar.
           </div>
         )}
 

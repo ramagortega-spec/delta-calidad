@@ -52,8 +52,10 @@ export default function TerminosPage() {
 
       <h2>5. Integridad de los registros</h2>
       <p>
-        Para que los registros sirvan como evidencia, Grapalia no permite editarlos ni borrarlos: las correcciones se hacen
-        como enmiendas con motivo y firma, y quedan visibles junto al original. Los documentos emitidos llevan una
+        Para que los registros sirvan como evidencia, Grapalia no permite editarlos ni borrarlos. Los errores se corrigen
+        sin perder el original: quien cargó un registro puede corregirlo con su PIN dentro de los 15 minutos, y después lo
+        corrige el Director Técnico o el dueño como enmienda. Toda corrección lleva motivo y firma, y queda visible junto al
+        original. Los documentos emitidos llevan una
         huella digital (SHA-256) que permite comprobar que los registros no cambiaron.
       </p>
 
