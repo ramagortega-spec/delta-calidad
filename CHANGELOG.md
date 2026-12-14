@@ -12,6 +12,12 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Autoinspección BPM**: opción "cumple parcialmente" (suma la fracción que defina la planta), observación, oportunidad de mejora y mejora observada por ítem y en general, límites de aceptación definidos por el responsable (umbrales, valor del parcial, si un crítico impide el verde, criterio por ítem; cada recorrida guarda los que usó), contador de repeticiones por ítem y sección "Lo que se repite", y elección de qué hallazgos van a la CAPA (con atajo "solo lo que se repite").
   - Migración sin aplicar: `20261229_mejoras_feedback.sql` (idempotente). Sin ella todo sigue andando como antes y cada pantalla avisa qué falta.
 
+## 2026-12-14 (permisos del service role)
+- **[Claude]** Arreglo tras publicar un POE en producción (Ramiro: la pantalla decía que faltaba la migración 20261225 aunque estaba aplicada):
+  - Causa: en esta base `service_role` no recibe permisos por defecto. `20261212_fase_a`, `20261224_planillas_papel` y `20261225_poe_versiones` no se los daban, y las rutas del servidor recibían "permission denied" en `poe_documentos`, `planillas_papel`, `issued_documents`, `dt_activities`, `reception_logs` y `publicar_poe`.
+  - Migración `20261229_grants_service_role.sql` con esos permisos. Las migraciones 20261224 y 20261225 ahora también los dan, para instalaciones nuevas.
+  - `faltaTablaPoe` y `faltaTablaPapel` ya no confunden un "permission denied" (42501) con una migración sin aplicar.
+
 ## 2026-12-13 (plan HACCP, saldo por lote y autoinspección BPM)
 - **[Claude]** Tres funciones nuevas, todas sin IA ni APIs pagas (pedido de Ramiro: "ok programemos las 3"):
   - **Plan HACCP liviano** (`/haccp`, `src/lib/haccp.ts`, `/api/haccp`): análisis de peligros por etapa (biológico, químico, físico, alérgeno) con severidad × probabilidad, árbol de decisión del Codex en cuatro preguntas sí/no y, para cada PCC, límite crítico, monitoreo, acción correctiva, verificación y el punto de control con QR que lo monitorea. Plantillas por rubro (lácteos, cárnicos, panificados, pastas) como punto de partida que revisa el DT. Aprobación por versiones con SHA-256 y quién aprobó. Tarjeta por PCC con los registros, desvíos y CAPAs abiertas de los últimos 30 días.

@@ -67,3 +67,10 @@ create policy planillas_papel_member_read on public.planillas_papel
 revoke all on public.planillas_papel from anon;
 revoke insert, update, delete on public.planillas_papel from authenticated;
 grant select on public.planillas_papel to authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant all on public.planillas_papel to service_role;
+  end if;
+end $$;

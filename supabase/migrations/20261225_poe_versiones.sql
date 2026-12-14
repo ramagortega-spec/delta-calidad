@@ -133,6 +133,15 @@ revoke all on public.poe_documentos from anon;
 revoke insert, update, delete on public.poe_documentos from authenticated;
 grant select on public.poe_documentos to authenticated;
 
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant all on public.poe_documentos to service_role;
+    grant execute on function public.publicar_poe(uuid, text, text, date, text, text, text, text, integer, uuid, text)
+      to service_role;
+  end if;
+end $$;
+
 -- Sin políticas sobre storage.objects para este bucket: solo service role sube y lee.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('poe', 'poe', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
