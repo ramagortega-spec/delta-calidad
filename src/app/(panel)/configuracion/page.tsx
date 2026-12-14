@@ -281,7 +281,7 @@ export default function ConfiguracionPage() {
     setAviso(
       j.temporal
         ? null
-        : `${invita.email.trim()} ya tenía usuario en Delta: ahora también ve esta planta, con su contraseña de siempre.`
+        : `${invita.email.trim()} ya tenía usuario en Grapalia: ahora también ve esta planta, con su contraseña de siempre.`
     );
     setInvita(null);
     cargar();
@@ -684,7 +684,7 @@ export default function ConfiguracionPage() {
               </div>
               <p className="flex items-start gap-1.5 text-xs text-slate-500 sm:col-span-3">
                 <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                El PIN es la firma del operario: que lo elija él y no lo comparta. Delta guarda solo una huella cifrada, nadie
+                El PIN es la firma del operario: que lo elija él y no lo comparta. Grapalia guarda solo una huella cifrada, nadie
                 puede verlo después. Si lo olvida, usá "Cambiar PIN": sigue siendo el mismo operario.
               </p>
             </form>
@@ -822,7 +822,7 @@ export default function ConfiguracionPage() {
                 {temporal.email} · {temporal.clave}
               </p>
               <p className="mt-2 text-xs">
-                Entra en {typeof window !== "undefined" ? window.location.origin : ""}/login y Delta le pide elegir una
+                Entra en {typeof window !== "undefined" ? window.location.origin : ""}/login y Grapalia le pide elegir una
                 contraseña propia.
               </p>
               <button onClick={() => setTemporal(null)} className="mt-2 text-xs font-semibold underline">

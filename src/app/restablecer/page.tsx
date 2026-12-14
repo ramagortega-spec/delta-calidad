@@ -41,7 +41,7 @@ function PedirEnlace() {
   if (enviado) {
     return (
       <div role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">
-        Si <strong>{email.trim()}</strong> tiene usuario en Delta, te llegó un correo con un enlace para elegir una
+        Si <strong>{email.trim()}</strong> tiene usuario en Grapalia, te llegó un correo con un enlace para elegir una
         contraseña nueva. Revisá también la carpeta de spam.
       </div>
     );

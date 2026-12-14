@@ -29,14 +29,14 @@ export function textoAvisoPrueba(planta: string, dias: number, pruebaHasta: stri
   const graciaHasta = acceso({ plan_estado: "prueba", prueba_hasta: pruebaHasta }).graciaHasta ?? pruebaHasta;
   const cuando = dias === 1 ? "mañana" : `en ${dias} días`;
   return correoSimple(
-    `Delta: la prueba gratis de ${planta} termina ${cuando}`,
+    `Grapalia: la prueba gratis de ${planta} termina ${cuando}`,
     [
-      `La prueba gratis de Delta en ${planta} termina ${cuando}, el ${fechaLarga(pruebaHasta)}.`,
-      `Después tenés ${DIAS_GRACIA} días más para seguir cargando sin cortes, hasta el ${fechaLarga(graciaHasta)}. Si para entonces no contrataste el plan, Delta queda en solo lectura: vas a poder ver y exportar todos tus registros, pero no cargar nuevos.`,
-      "Podés contratar el plan desde Delta, en Plan.",
+      `La prueba gratis de Grapalia en ${planta} termina ${cuando}, el ${fechaLarga(pruebaHasta)}.`,
+      `Después tenés ${DIAS_GRACIA} días más para seguir cargando sin cortes, hasta el ${fechaLarga(graciaHasta)}. Si para entonces no contrataste el plan, Grapalia queda en solo lectura: vas a poder ver y exportar todos tus registros, pero no cargar nuevos.`,
+      "Podés contratar el plan desde Grapalia, en Plan.",
     ],
     base ? { url: `${base}/plan`, texto: "Ver el plan" } : null,
-    "Recibís este correo porque sos DT o dueño de esta planta en Delta."
+    "Recibís este correo porque sos DT o dueño de esta planta en Grapalia."
   );
 }
 

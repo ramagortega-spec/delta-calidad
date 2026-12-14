@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, FileSignature, FileText, FlaskConical, ListTodo, LogOut, MessageSquare, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { BookOpen, Boxes, ClipboardCheck, FileImage, FileSignature, FileText, FlaskConical, ListTodo, LogOut, MessageSquare, QrCode, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { usePlant } from "@/components/PlantProvider";
 import { acceso } from "@/lib/plan-acceso";
 import { FormComentario } from "@/components/FormComentario";
@@ -22,10 +22,10 @@ function AvisoPlan() {
   let texto: string | null = null;
   let urgente = false;
   if (a.soloLectura) {
-    texto = "Terminó la prueba gratis: Delta está en solo lectura. Podés ver y exportar todo; para volver a cargar registros, contratá el plan.";
+    texto = "Terminó la prueba gratis: Grapalia está en solo lectura. Podés ver y exportar todo; para volver a cargar registros, contratá el plan.";
     urgente = true;
   } else if (a.enGracia && a.graciaHasta) {
-    texto = `Tu prueba gratis terminó. Podés seguir cargando hasta el ${fechaCorta(a.graciaHasta)}; después Delta queda en solo lectura si no contratás el plan.`;
+    texto = `Tu prueba gratis terminó. Podés seguir cargando hasta el ${fechaCorta(a.graciaHasta)}; después Grapalia queda en solo lectura si no contratás el plan.`;
     urgente = true;
   } else if (estado === "prueba" && plant.prueba_hasta) {
     const dias = Math.ceil((new Date(plant.prueba_hasta).getTime() - Date.now()) / 86400_000);
@@ -60,6 +60,8 @@ export function Navbar() {
     { href: "/haccp", label: "HACCP", icon: ShieldAlert },
     { href: "/autoinspeccion", label: "Autoinspección", icon: ListChecks },
     { href: "/auditoria", label: "Carpeta", icon: FileText },
+    { href: "/papel", label: "Papel", icon: FileImage },
+    { href: "/poe", label: "POE", icon: BookOpen },
     { href: "/qr", label: "QR", icon: QrCode },
     { href: "/configuracion", label: "Ajustes", icon: Settings },
   ];
@@ -68,7 +70,7 @@ export function Navbar() {
   useEffect(() => {
     const extra: Record<string, string> = { "/cuenta": "Mi cuenta", "/plan": "Plan", "/comentarios": "Comentarios" };
     const seccion = links.find((l) => l.href === pathname)?.label ?? extra[pathname];
-    document.title = seccion ? `${seccion} · Delta` : "Delta";
+    document.title = seccion ? `${seccion} · Grapalia` : "Grapalia";
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
@@ -76,11 +78,11 @@ export function Navbar() {
     <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href="/" aria-label="Delta, ir al tablero" className="flex items-center gap-2 font-semibold text-slate-900">
+          <Link href="/" aria-label="Grapalia, ir al tablero" className="flex items-center gap-2 font-semibold text-slate-900">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white" aria-hidden="true">
               <ShieldCheck className="h-5 w-5" />
             </span>
-            <span className="text-lg tracking-tight">Delta</span>
+            <span className="text-lg tracking-tight">Grapalia</span>
           </Link>
           {plants.length > 1 ? (
             <select

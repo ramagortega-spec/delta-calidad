@@ -30,11 +30,11 @@ export function CopiasSemanales({ plantId }: { plantId: string }) {
       <p className="font-medium text-slate-800">Copias semanales automáticas</p>
       {datos.respaldos.length === 0 ? (
         <p className="mt-1 text-xs text-slate-500">
-          Delta guarda una copia completa cada domingo. Todavía no hay ninguna.
+          Grapalia guarda una copia completa cada domingo. Todavía no hay ninguna.
         </p>
       ) : (
         <>
-          <p className="mt-1 text-xs text-slate-500">Delta guarda una copia completa cada domingo y conserva las últimas 12.</p>
+          <p className="mt-1 text-xs text-slate-500">Grapalia guarda una copia completa cada domingo y conserva las últimas 12.</p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {datos.respaldos.map((r) => (
               <li key={r.nombre}>

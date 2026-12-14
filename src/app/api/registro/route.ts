@@ -107,7 +107,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: existe
-          ? "Ese email ya tiene usuario en Delta. Ingresá con tu contraseña."
+          ? "Ese email ya tiene usuario en Grapalia. Ingresá con tu contraseña."
           : "No se pudo crear el usuario. Probá de nuevo.",
       },
       { status: existe ? 409 : 500 }

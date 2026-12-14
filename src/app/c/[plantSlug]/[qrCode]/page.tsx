@@ -484,7 +484,7 @@ export default function OperatorQrPage() {
           </p>
           <p className="mt-2 text-xs text-slate-500">
             {guardadoSinSenal
-              ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Delta en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
+              ? "No hay señal. Queda guardado en este teléfono y se sube solo cuando vuelva la señal o la próxima vez que abras un QR de Grapalia en este teléfono. No borres los datos del navegador. Tu PIN se verifica al subir."
               : "Ya figura en el tablero del Director Técnico y en el paquete de auditoría PDF."}
           </p>
           <div className="mt-6 flex flex-col gap-2">
@@ -541,7 +541,7 @@ export default function OperatorQrPage() {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold text-slate-900">Delta · Carga QR</span>
+            <span className="text-sm font-semibold text-slate-900">Grapalia · Carga QR</span>
           </div>
           {conSesion && (
             <Link
@@ -605,6 +605,18 @@ export default function OperatorQrPage() {
             <Camera className="h-5 w-5 shrink-0 text-emerald-700" />
             <span>
               <b>¿Tenés la planilla en papel?</b> Sacale una foto y la IA la pasa a registros para que la revises.
+            </span>
+          </Link>
+        )}
+
+        {checkpoint && qrToken && checkpoint.control_type !== "capa" && (
+          <Link
+            href={`/c/${params.plantSlug}/${params.qrCode}/papel?t=${encodeURIComponent(qrToken)}`}
+            className="mb-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <Camera className="h-5 w-5 shrink-0 text-slate-500" />
+            <span>
+              <b>¿Completaste la planilla en papel?</b> Sacale una foto para archivarla en la carpeta.
             </span>
           </Link>
         )}

@@ -8,7 +8,9 @@ import { RUBROS } from "@/lib/plantillas";
 import { FormularioRegistro } from "./FormularioRegistro";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Prueba gratis" };
+export function generateMetadata(): Metadata {
+  return { title: pruebaGratisHabilitada() ? "Prueba gratis" : "Sumá tu planta" };
+}
 
 export default function RegistroPage() {
   const habilitada = pruebaGratisHabilitada();
@@ -21,7 +23,7 @@ export default function RegistroPage() {
         </div>
         {habilitada ? (
           <>
-            <h1 className="text-lg font-semibold text-slate-900">Probá Delta gratis {pruebaDias()} días</h1>
+            <h1 className="text-lg font-semibold text-slate-900">Probá Grapalia gratis {pruebaDias()} días</h1>
             <p className="mt-1 mb-4 text-sm text-slate-600">
               Creamos tu planta con los puntos de control típicos de tu rubro. Después los ajustás vos.
               No pedimos tarjeta.
@@ -32,8 +34,8 @@ export default function RegistroPage() {
           <div className="space-y-3 text-sm text-slate-600">
             <h1 className="text-lg font-semibold text-slate-900">Estamos sumando plantas de a poco</h1>
             <p>
-              Por ahora damos de alta cada planta a mano, para dejarla configurada y capacitar al equipo. La instalación
-              es sin cargo para las primeras plantas.
+              Por ahora damos de alta cada planta a pedido. El DT la configura y lo acompañamos por videollamada. La
+              configuración a distancia está incluida en el abono, sin costo de instalación.
             </p>
             {c.href ? (
               <a

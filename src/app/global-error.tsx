@@ -6,7 +6,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
     <html lang="es-AR">
       <body style={{ fontFamily: "system-ui, sans-serif", background: "#f8fafc", color: "#0f172a", margin: 0 }}>
         <main style={{ maxWidth: 380, margin: "15vh auto", padding: 24, textAlign: "center" }}>
-          <h1 style={{ fontSize: 20 }}>Delta no pudo cargar</h1>
+          <h1 style={{ fontSize: 20 }}>Grapalia no pudo cargar</h1>
           <p style={{ fontSize: 14, color: "#475569" }}>No se perdió nada de lo ya guardado. Probá de nuevo en un momento.</p>
           <button
             onClick={reset}

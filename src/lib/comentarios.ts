@@ -52,14 +52,14 @@ export async function avisarComentario(c: Omit<Comentario, "id" | "created_at">,
   const base = urlDelta();
   const quien = [c.autor, c.email].filter(Boolean).join(", ") || (c.origen === "operario" ? "un operario" : "un usuario");
   const msg = correoSimple(
-    `Delta: comentario nuevo (${ETIQUETA_TIPO[c.tipo]}) de ${planta ?? "un usuario"}`,
+    `Grapalia: comentario nuevo (${ETIQUETA_TIPO[c.tipo]}) de ${planta ?? "un usuario"}`,
     [
       `${ETIQUETA_TIPO[c.tipo]}, de ${quien}${planta ? ` en ${planta}` : ""}${c.origen === "operario" ? " (pantalla del operario)" : ""}.`,
       c.mensaje,
       ...(c.pagina ? [`Página: ${c.pagina}`] : []),
     ],
     base ? { url: `${base}/comentarios`, texto: "Ver todos los comentarios" } : null,
-    "Te llega porque figurás como destinatario de los comentarios de Delta (COMENTARIOS_CORREO)."
+    "Te llega porque figurás como destinatario de los comentarios de Grapalia (COMENTARIOS_CORREO)."
   );
   const r = await enviarCorreo({ to, ...msg }).catch(() => null);
   if (r && !r.ok) console.error("Aviso de comentario", r.error);

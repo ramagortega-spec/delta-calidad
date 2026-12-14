@@ -106,31 +106,31 @@ export function textoCorreo(
   let asunto: string;
   let parrafos: string[];
   if (kind === "desvio") {
-    asunto = `Delta: desvío nuevo en ${planta} (severidad ${segundo})`;
+    asunto = `Grapalia: desvío nuevo en ${planta} (severidad ${segundo})`;
     parrafos = [
       `Hay un desvío nuevo en ${planta}, de severidad ${segundo}.`,
       `Detalle: ${tercero}.`,
-      "Podés verlo y gestionarlo en el tablero de Delta.",
+      "Podés verlo y gestionarlo en el tablero de Grapalia.",
     ];
   } else if (kind === "capas_vencidas") {
-    asunto = `Delta: CAPAs vencidas en ${planta}`;
+    asunto = `Grapalia: CAPAs vencidas en ${planta}`;
     parrafos = [
       `En ${planta} hay acciones correctivas (CAPAs) con la fecha límite pasada: ${segundo}.`,
-      "Podés cerrarlas o cambiarles la fecha en el tablero de Delta, en la pestaña CAPAs.",
+      "Podés cerrarlas o cambiarles la fecha en el tablero de Grapalia, en la pestaña CAPAs.",
     ];
   } else {
-    asunto = `Delta: falta cargar registros en ${planta}`;
+    asunto = `Grapalia: falta cargar registros en ${planta}`;
     parrafos = [
       `En ${planta} todavía falta cargar ${segundo}.`,
       "Los operarios pueden cargarlo desde el QR de cada punto de control.",
     ];
   }
-  const pie = "Recibís este correo porque figurás como destinatario de los avisos de Delta de esta planta. Para dejar de recibirlos, pedile al DT que te quite en Ajustes.";
+  const pie = "Recibís este correo porque figurás como destinatario de los avisos de Grapalia de esta planta. Para dejar de recibirlos, pedile al DT que te quite en Ajustes.";
   const texto = [...parrafos, ...(enlace ? [enlace] : []), "", pie].join("\n\n").replace(/\n{3,}/g, "\n\n");
   const html = [
     '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937">',
     ...parrafos.map((x) => `<p>${escaparHtml(x)}</p>`),
-    ...(enlace ? [`<p><a href="${escaparHtml(enlace)}">Abrir Delta</a></p>`] : []),
+    ...(enlace ? [`<p><a href="${escaparHtml(enlace)}">Abrir Grapalia</a></p>`] : []),
     `<p style="font-size:12px;color:#6b7280">${escaparHtml(pie)}</p>`,
     "</div>",
   ].join("");

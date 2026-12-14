@@ -92,9 +92,9 @@ export function IaPlanta({ plantId }: { plantId: string }) {
       </h2>
       <p className="mt-1 text-sm text-slate-600">
         La IA puede leer los certificados de análisis (COA) en la recepción y en el portal de proveedores, y pasar a
-        Delta una planilla en papel a partir de una foto. Siempre propone valores que alguien revisa antes de guardar.
-        No está incluida en el abono de Delta: usa una clave de API de Anthropic de la planta y Anthropic le cobra el
-        uso a esa cuenta. Sin clave, Delta funciona igual y todo se carga a mano.
+        Grapalia una planilla en papel a partir de una foto. Siempre propone valores que alguien revisa antes de guardar.
+        No está incluida en el abono de Grapalia: usa una clave de API de Anthropic de la planta y Anthropic le cobra el
+        uso a esa cuenta. Sin clave, Grapalia funciona igual y todo se carga a mano.
       </p>
 
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
@@ -156,7 +156,7 @@ export function IaPlanta({ plantId }: { plantId: string }) {
         <form onSubmit={guardarClave} className="mt-3 rounded-lg bg-slate-50 p-3" autoComplete="off">
           {sinServidor ? (
             <p className="text-sm text-slate-600">
-              Esta instalación de Delta todavía no puede guardar claves de IA. Avisale a Delta.
+              Esta instalación de Grapalia todavía no puede guardar claves de IA. Avisale a Grapalia.
             </p>
           ) : (
             <>
@@ -173,7 +173,7 @@ export function IaPlanta({ plantId }: { plantId: string }) {
               />
               <p className="mt-1 text-xs text-slate-500">
                 Se crea en la consola de Anthropic con la cuenta de la planta. Conviene ponerle ahí un límite de gasto
-                mensual. Delta la guarda cifrada, la comprueba con Anthropic y no la vuelve a mostrar.
+                mensual. Grapalia la guarda cifrada, la comprueba con Anthropic y no la vuelve a mostrar.
               </p>
               <div className="mt-2 flex gap-2">
                 <button disabled={saving} className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">

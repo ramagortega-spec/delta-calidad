@@ -1,7 +1,9 @@
 // Vista pública de solo lectura para el inspector o auditor (link de inspección).
 // Se valida el token en el servidor: si venció o fue revocado, no muestra nada de la planta.
 // Muestra los registros del período del link tal como estaban al crearlo; cada apertura queda
-// registrada. No tiene enlaces a archivos (los COA se ven solo desde el panel).
+// registrada. No tiene enlaces a archivos (los COA se ven solo desde el panel), salvo las fotos de
+// las planillas en papel archivadas y de los POE vigentes: se abren con un link temporal que se
+// genera en cada apertura.
 import type { Metadata } from "next";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -13,10 +15,12 @@ import { TablaBpm } from "@/components/TablaBpm";
 import { ListaCorrecciones } from "@/components/CorreccionForm";
 import { estaAnulado, porRegistro, recepcionVigente } from "@/lib/correcciones";
 import type { PoesLog, TemperatureLog } from "@/lib/types";
+import { PAPEL_BUCKET, textoPeriodo } from "@/lib/papel";
+import { listaMaestra, POE_BUCKET } from "@/lib/poe";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Delta · Carpeta para inspección",
+  title: "Carpeta para inspección",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
@@ -55,6 +59,30 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
   const tempA = ultima<TemperatureLog>(r.tempAmends);
   const poesA = ultima<PoesLog>(r.poesAmends);
   const corr = porRegistro(r.correcciones ?? []);
+  const papel = [...(r.papel ?? [])].sort((a, b) =>
+    a.periodo_desde === b.periodo_desde ? (a.created_at < b.created_at ? -1 : 1) : a.periodo_desde < b.periodo_desde ? -1 : 1
+  );
+  const fotosPapel = new Map<string, string>();
+  if (papel.length) {
+    const vigentes = papel.filter((h) => !h.anulado_at && h.path);
+    const { data: firmadas } = await db.storage
+      .from(PAPEL_BUCKET)
+      .createSignedUrls(vigentes.map((h) => h.path as string), 60 * 60);
+    (firmadas ?? []).forEach((f, i) => {
+      if (f.signedUrl) fotosPapel.set(vigentes[i].id, f.signedUrl);
+    });
+  }
+  // Lista maestra de POE tal como regía al crear el link.
+  const poes = listaMaestra(r.poe ?? [], link.created_at);
+  const archivosPoe = new Map<string, string>();
+  if (poes.length) {
+    const { data: firmadas } = await db.storage
+      .from(POE_BUCKET)
+      .createSignedUrls(poes.map((d) => d.path as string), 60 * 60);
+    (firmadas ?? []).forEach((f, i) => {
+      if (f.signedUrl) archivosPoe.set(poes[i].id, f.signedUrl);
+    });
+  }
   const porFecha = <T extends { recorded_at: string; paper_recorded_at?: string | null }>(xs: T[]) =>
     [...xs].sort((a, b) => ((b.paper_recorded_at ?? b.recorded_at) < (a.paper_recorded_at ?? a.recorded_at) ? -1 : 1));
 
@@ -223,6 +251,89 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
             </tbody>
           </table>
         </Seccion>
+
+        {papel.length > 0 && (
+          <Seccion titulo={`7. Planillas en papel archivadas (${papel.length})`}>
+            <p className="mb-2 text-slate-600">
+              Fotos de las planillas completadas en papel, tal cual se archivaron. La huella SHA-256 identifica cada foto: si
+              el archivo se cambiara, no coincidiría.
+            </p>
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-50 text-slate-600">
+                  <th className={th}>Período</th><th className={th}>Punto de control</th><th className={th}>Archivada</th>
+                  <th className={th}>Huella</th><th className={th}>Foto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {papel.map((h) => (
+                  <tr key={h.id} className={h.anulado_at ? "text-slate-400" : ""}>
+                    <td className={td}>{textoPeriodo(h.periodo_desde, h.periodo_hasta)}</td>
+                    <td className={td}>
+                      {nombre(h.checkpoint_id)}
+                      {h.nota && <span className="block text-slate-500">{h.nota}</span>}
+                    </td>
+                    <td className={td}>
+                      {formatDateTimeAR(h.created_at)} · {h.subida_por_nombre}
+                      {h.anulado_at && (
+                        <span className="block text-red-700">Anulada: {h.anulado_motivo}</span>
+                      )}
+                    </td>
+                    <td className={`${td} font-mono text-[11px]`}>{h.sha256.slice(0, 16)}…</td>
+                    <td className={td}>
+                      {fotosPapel.has(h.id) ? (
+                        <a href={fotosPapel.get(h.id)} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                          Ver
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Seccion>
+        )}
+
+        {poes.length > 0 && (
+          <Seccion titulo={`${papel.length > 0 ? 8 : 7}. Procedimientos (POE) vigentes (${poes.length})`}>
+            <p className="mb-2 text-slate-600">
+              Versión que regía de cada procedimiento al preparar esta carpeta. Las versiones anteriores quedan guardadas en
+              Delta.
+            </p>
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-50 text-slate-600">
+                  <th className={th}>Código</th><th className={th}>Título</th><th className={th}>Versión</th>
+                  <th className={th}>Rige desde</th><th className={th}>Archivo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {poes.map((d) => (
+                  <tr key={d.id}>
+                    <td className={`${td} font-medium`}>{d.codigo}</td>
+                    <td className={td}>
+                      {d.titulo}
+                      {d.motivo && <span className="block text-slate-500">Cambios: {d.motivo}</span>}
+                    </td>
+                    <td className={td}>{d.version}</td>
+                    <td className={td}>{d.vigente_desde.split("-").reverse().join("/")}</td>
+                    <td className={td}>
+                      {archivosPoe.has(d.id) ? (
+                        <a href={archivosPoe.get(d.id)} target="_blank" rel="noreferrer" className="text-emerald-700 underline">
+                          Ver
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Seccion>
+        )}
       </div>
     </main>
   );

@@ -15,11 +15,11 @@ export function contacto(): Contacto {
   const email = crudo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(crudo) ? crudo : null;
   const digitos = (envVar("CONTACTO_WHATSAPP") ?? "").replace(/\D/g, "");
   const whatsapp = digitos.length >= 10 ? digitos : null;
-  const texto = encodeURIComponent("Hola, quiero conocer Delta para mi planta.");
+  const texto = encodeURIComponent("Hola, quiero conocer Grapalia para mi planta.");
   const href = whatsapp
     ? `https://wa.me/${whatsapp}?text=${texto}`
     : email
-      ? `mailto:${email}?subject=${encodeURIComponent("Delta para mi planta")}`
+      ? `mailto:${email}?subject=${encodeURIComponent("Grapalia para mi planta")}`
       : null;
   return { email, whatsapp, href };
 }
