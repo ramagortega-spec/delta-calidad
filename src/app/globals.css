@@ -1,10 +1,26 @@
 @import "tailwindcss";
 
+/* Marca: Instrument Sans (class="font-marca") y el verde de Grapalia (#047857, contraste AA)
+   como tono principal; el resto de la paleta esmeralda de Tailwind queda igual. */
+@theme inline {
+  --font-marca: var(--fuente-marca), system-ui, sans-serif;
+  --font-sans: var(--fuente-marca), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@theme {
+  --color-emerald-600: #047857;
+  --color-emerald-700: #065f46;
+}
+
 @layer base {
   body {
     background-color: #f8fafc;
     color: #0f172a;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--fuente-marca), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.01em;
   }
 }
 

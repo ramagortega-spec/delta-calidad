@@ -2,6 +2,16 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (feedback de Ramiro: marca, menú lateral, COAs por mail, HACCP y autoinspección)
+- **[Claude]** Cambios pedidos por Ramiro después de probar producción:
+  - **Marca**: el logo elegido el 12/12 (la palabra "grapalia" con una grapa como punto de la i y el ícono de la g con la grapa, `src/components/Logo.tsx`, `src/app/icon.svg`, `public/grapalia-*.svg`), tipografía Instrument Sans en toda la app (`next/font`, servida desde el propio sitio) y el verde #047857 de la web como tono principal.
+  - **Menú**: la fila de pestañas con scroll horizontal pasa a una barra lateral fija agrupada (Día a día, Registros, Sistema de calidad, Inspección) y, en el celular, a un botón "Menú" que abre el mismo panel.
+  - "Qué falta" pasa a llamarse **Pendientes**. P2 del árbol HACCP: "¿Esta etapa está hecha para eliminar el peligro / bajarlo a un nivel aceptable?".
+  - **Especificaciones y COAs**: la planta sube los COAs que le llegan por mail (PDF o foto) y el operario los elige en la recepción igual que los del portal (`/api/coas-recibidos`, `CoasRecibidos.tsx`). Cada especificación puede llevar su ficha técnica adjunta con SHA-256 (`/api/especificaciones/archivo`).
+  - **HACCP**: 8 plantillas nuevas (viandas y catering, helados, conservas, fraccionado de secos, vegetales IV gama, jugos, chacinados secos, repostería), 12 en total. Antes de agregar se ve la lista y se eligen los peligros; después se editan como cualquier otro.
+  - **Autoinspección BPM**: opción "cumple parcialmente" (suma la fracción que defina la planta), observación, oportunidad de mejora y mejora observada por ítem y en general, límites de aceptación definidos por el responsable (umbrales, valor del parcial, si un crítico impide el verde, criterio por ítem; cada recorrida guarda los que usó), contador de repeticiones por ítem y sección "Lo que se repite", y elección de qué hallazgos van a la CAPA (con atajo "solo lo que se repite").
+  - Migración sin aplicar: `20261230_mejoras_feedback.sql` (idempotente). Sin ella todo sigue andando como antes y cada pantalla avisa qué falta.
+
 ## 2026-12-14 (permisos del service role)
 - **[Claude]** Arreglo tras publicar un POE en producción (Ramiro: la pantalla decía que faltaba la migración 20261225 aunque estaba aplicada):
   - Causa: en esta base `service_role` no recibe permisos por defecto. `20261212_fase_a`, `20261224_planillas_papel` y `20261225_poe_versiones` no se los daban, y las rutas del servidor recibían "permission denied" en `poe_documentos`, `planillas_papel`, `issued_documents`, `dt_activities`, `reception_logs` y `publicar_poe`.

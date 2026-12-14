@@ -1,6 +1,6 @@
 // Agenda de controles: cuántos registros se esperan por período (diario, semanal o mensual)
 // y cuántos faltan. Todo en hora argentina (UTC-3, sin horario de verano).
-// Funciones puras: se usan en el tablero, en "Qué falta hoy" y en el informe del DT.
+// Funciones puras: se usan en el tablero, en "Pendientes" y en el informe del DT.
 import type { Checkpoint, Frequency } from "@/lib/types";
 
 const AR_OFFSET_MS = 3 * 60 * 60 * 1000;

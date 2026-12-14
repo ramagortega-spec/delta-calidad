@@ -1,7 +1,8 @@
 "use client";
 
+import { LogoIcono } from "@/components/Logo";
 import { useEffect, useMemo, useState } from "react";
-import { FileDown, FileSignature, Printer, ShieldCheck } from "lucide-react";
+import { FileDown, FileSignature, Printer } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR, formatDateTimeAR, momentoControl } from "@/lib/format";
@@ -281,7 +282,7 @@ export default function AuditReportPage() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
-                  <ShieldCheck className="h-4 w-4" />
+                  <LogoIcono className="h-4 w-4" />
                   Carpeta de inspección · BPM / POES / CAPAs
                 </div>
                 <h1 className="mt-1 text-2xl font-bold text-slate-900">

@@ -4,10 +4,12 @@
 // El operario elige el producto al recibir, adjunta el COA y copia los valores; Delta los
 // compara contra estos límites y abre un desvío si algo no cumple.
 import { useCallback, useEffect, useState } from "react";
-import { FlaskConical, Plus, Trash2 } from "lucide-react";
+import { FileText, FlaskConical, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { PortalProveedores } from "@/components/PortalProveedores";
+import { CoasRecibidos } from "@/components/CoasRecibidos";
+import { comprimirCoa } from "@/lib/comprimir-coa";
 import { supabase } from "@/lib/supabase";
 import { formatDateAR } from "@/lib/format";
 import { limitesTexto } from "@/lib/recepciones";
@@ -39,6 +41,29 @@ export default function EspecificacionesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState<string | null>(null);
+
+  // Adjunta (o reemplaza) la ficha técnica de una especificación.
+  const adjuntar = async (specId: string, archivo: File | undefined) => {
+    if (!plant || !archivo) return;
+    setSubiendo(specId);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append("plantId", plant.id);
+      fd.append("specId", specId);
+      const blob = archivo.type === "application/pdf" ? archivo : await comprimirCoa(archivo);
+      fd.append("archivo", blob, archivo.name);
+      const r = await fetch("/api/especificaciones/archivo", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? "No se pudo adjuntar el archivo");
+      cargar();
+    } catch (x) {
+      setError(x instanceof Error ? x.message : "No se pudo adjuntar el archivo");
+    } finally {
+      setSubiendo(null);
+    }
+  };
 
   const cargar = useCallback(async () => {
     if (!plant) return;
@@ -104,8 +129,9 @@ export default function EspecificacionesPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Especificaciones y COAs</h1>
             <p className="max-w-2xl text-sm text-slate-600">
-              Qué certificado de análisis exige cada materia prima y con qué límites. Al recibir, el operario adjunta
-              el COA y copia sus valores; si falta o algo no cumple, se abre un desvío.
+              Qué certificado de análisis exige cada materia prima y con qué límites, con su ficha técnica adjunta. Los
+              COAs que llegan por mail se suben abajo; al recibir, el operario elige el COA (o le saca foto) y copia sus
+              valores. Si falta o algo no cumple, se abre un desvío.
             </p>
           </div>
           {canWrite && !form && (
@@ -207,6 +233,7 @@ export default function EspecificacionesPage() {
                 <th className="px-4 py-2">Proveedor</th>
                 <th className="px-4 py-2">COA</th>
                 <th className="px-4 py-2">Parámetros</th>
+                <th className="px-4 py-2">Ficha</th>
                 <th className="px-4 py-2">Actualizada</th>
                 <th className="px-4 py-2" />
               </tr>
@@ -225,6 +252,33 @@ export default function EspecificacionesPage() {
                       ? "Solo el archivo"
                       : s.parameters.map((p) => `${p.name}: ${limitesTexto(p)}`).join(" · ")}
                   </td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-xs">
+                    {s.archivo_path && (
+                      <a
+                        href={`/api/especificaciones/archivo?id=${s.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={s.archivo_sha256 ? `SHA-256 ${s.archivo_sha256}` : undefined}
+                        className="mr-2 inline-flex items-center gap-1 font-semibold text-emerald-700 underline"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Ver
+                      </a>
+                    )}
+                    {canWrite && (
+                      <label className="inline-flex cursor-pointer items-center gap-1 text-slate-500 hover:text-emerald-700">
+                        <Paperclip className="h-3.5 w-3.5" />
+                        {subiendo === s.id ? "Subiendo…" : s.archivo_path ? "Cambiar" : "Adjuntar"}
+                        <input
+                          type="file"
+                          className="sr-only"
+                          accept="application/pdf,image/jpeg,image/png,image/webp"
+                          disabled={subiendo !== null}
+                          onChange={(e) => adjuntar(s.id, e.target.files?.[0])}
+                        />
+                      </label>
+                    )}
+                    {!s.archivo_path && !canWrite && <span className="text-slate-400">—</span>}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate-500">
                     {formatDateAR(s.updated_at)}
                     {s.updated_by_name ? ` · ${s.updated_by_name}` : ""}
@@ -240,7 +294,7 @@ export default function EspecificacionesPage() {
               ))}
               {!loading && specs.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
                     <FlaskConical className="mx-auto mb-2 h-6 w-6 text-slate-400" />
                     Todavía no hay especificaciones. Empezá por las materias primas críticas (lácteos, huevo, harinas)
                     y los análisis que el proveedor tiene que mandar con cada lote.
@@ -250,6 +304,12 @@ export default function EspecificacionesPage() {
             </tbody>
           </table>
         </div>
+
+        {plant && (
+          <div className="mt-8">
+            <CoasRecibidos plantId={plant.id} canWrite={canWrite} specs={specs} />
+          </div>
+        )}
 
         {plant && (
           <div className="mt-8">

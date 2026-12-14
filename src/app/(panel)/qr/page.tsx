@@ -1,10 +1,11 @@
 "use client";
 
+import { LogoIcono } from "@/components/Logo";
 import { TIPO_LABEL } from "@/lib/puntos";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { ExternalLink, Printer, ShieldCheck } from "lucide-react";
+import { ExternalLink, Printer } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/lib/supabase";
 import { ordenPuntos } from "@/lib/format";
@@ -147,7 +148,7 @@ export default function QrPostersPage() {
                 className="print-break-inside-avoid flex flex-col items-center rounded-2xl border-2 border-slate-200 bg-white p-6 text-center shadow-xs"
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
-                  <ShieldCheck className="h-4 w-4" />
+                  <LogoIcono className="h-4 w-4" />
                   Grapalia · Control de Calidad BPM
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{plant?.name}</p>

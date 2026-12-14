@@ -3,10 +3,11 @@
 // Archivar la planilla en papel: el operario saca una foto de la planilla ya completada, elige qué
 // días cubre y firma con su PIN. No hay IA ni transcripción: la foto queda archivada con su huella
 // digital (SHA-256) y entra en la carpeta de inspección. Necesita señal (no usa la cola sin conexión).
+import { LogoIcono } from "@/components/Logo";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Camera, CheckCircle2, FileImage, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, FileImage, Loader2 } from "lucide-react";
 import type { Checkpoint } from "@/lib/types";
 import { idDispositivo } from "@/lib/cola-sin-conexion";
 import { comprimirFoto } from "@/lib/comprimir-foto";
@@ -178,9 +179,7 @@ export default function ArchivarPapelPage() {
       <div className="border-b border-slate-200 bg-white px-4 py-3">
         <div className="mx-auto flex max-w-md items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
+            <LogoIcono className="h-7 w-7" />
             <span className="text-sm font-semibold text-slate-900">Grapalia · Archivar planilla</span>
           </div>
           <Link href={volver} className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">

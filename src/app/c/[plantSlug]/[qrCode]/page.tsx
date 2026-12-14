@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoIcono } from "@/components/Logo";
 import { FormComentario } from "@/components/FormComentario";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
-  ShieldCheck,
   Sparkles,
   Thermometer,
   Truck,
@@ -538,9 +538,7 @@ export default function OperatorQrPage() {
       <div className="border-b border-slate-200 bg-white px-4 py-3">
         <div className="mx-auto flex max-w-md items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
+            <LogoIcono className="h-7 w-7" />
             <span className="text-sm font-semibold text-slate-900">Grapalia · Carga QR</span>
           </div>
           {conSesion && (
