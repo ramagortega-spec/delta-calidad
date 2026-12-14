@@ -1,6 +1,6 @@
 // Renueva la sesión de Supabase en cada pedido y exige login para el panel del DT.
 // La carga por QR (/c/...) y sus APIs siguen sin login: se validan con QR firmado + PIN.
-// El link de inspección (/i/...) se valida con su token; el alta de prueba (/registro) es pública.
+// El link de inspección (/i/...) se valida con su token; la vigencia de un POE (/vp/...) es pública; el alta de prueba (/registro) es pública.
 // Sin sesión, "/" muestra la página de inicio pública (/inicio); con sesión, el tablero.
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
@@ -10,6 +10,7 @@ const PUBLIC_PREFIXES = [
   "/c/",
   "/api/",
   "/v/",
+  "/vp/",
   "/i/",
   "/p/",
   "/registro",
