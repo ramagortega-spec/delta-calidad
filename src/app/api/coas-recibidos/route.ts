@@ -4,7 +4,7 @@
 //  POST multipart (plantId, archivo, proveedor, producto, lote?, vencimiento?, fechaEntrega?, notas?)
 //                 → la planta sube un COA que le llegó por mail o en papel. Solo DT o dueño.
 // Queda guardado con su SHA-256 y no se puede cambiar. En la recepción, el operario lo elige de la
-// lista igual que los del portal de proveedores. Subir desde el panel requiere la migración 20261229.
+// lista igual que los del portal de proveedores. Subir desde el panel requiere la migración 20261230.
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-const FALTA_MIGRACION = "Para subir COAs desde el panel falta aplicar la migración 20261229_mejoras_feedback.sql en Supabase.";
+const FALTA_MIGRACION = "Para subir COAs desde el panel falta aplicar la migración 20261230_mejoras_feedback.sql en Supabase.";
 const err = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function GET(req: Request) {
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     .limit(150);
   let migrado = true;
   if (error) {
-    // Sin la migración 20261229 no existe cargado_por_nombre: se listan solo los del portal.
+    // Sin la migración 20261230 no existe cargado_por_nombre: se listan solo los del portal.
     migrado = false;
     ({ data: coas } = (await db
       .from("coas_previos")

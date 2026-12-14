@@ -1,7 +1,7 @@
 // Archivo de una especificación (ficha técnica o especificación del proveedor, PDF o foto).
 //  GET ?id=  → abre el archivo con un enlace firmado de 2 minutos (cualquier miembro).
 //  POST multipart (plantId, specId, archivo) → lo adjunta o lo reemplaza (DT o dueño). Se guarda
-//  su SHA-256. Requiere la migración 20261229.
+//  su SHA-256. Requiere la migración 20261230.
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -11,7 +11,7 @@ import { clean, COA_MAX_BYTES, COA_TIPOS } from "@/lib/registros";
 export const runtime = "nodejs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FALTA_MIGRACION = "Para adjuntar archivos a las especificaciones falta aplicar la migración 20261229_mejoras_feedback.sql en Supabase.";
+const FALTA_MIGRACION = "Para adjuntar archivos a las especificaciones falta aplicar la migración 20261230_mejoras_feedback.sql en Supabase.";
 const err = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function GET(req: Request) {

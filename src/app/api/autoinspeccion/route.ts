@@ -4,7 +4,7 @@
 //         con los límites de aceptación de la planta (nunca el navegador) y, si se pide, abre una
 //         CAPA solo con los ítems elegidos, cada uno con cuántas veces se repitió.
 //  POST { accion: "config", plantId, config } → guarda los límites de aceptación de la planta.
-// Sin la migración 20261228 responde que falta aplicarla. Sin la 20261229 sigue andando como antes
+// Sin la migración 20261228 responde que falta aplicarla. Sin la 20261230 sigue andando como antes
 // (sin parciales, sin límites propios ni notas de mejora) y avisa si se usa algo nuevo.
 import { NextResponse } from "next/server";
 import { bloqueoPlan } from "@/lib/plan-acceso-servidor";
@@ -20,11 +20,11 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const DIAS_ATRAS = 30;
 const FALTA_MIGRACION = "Falta aplicar la migración 20261228_autoinspeccion_bpm.sql en Supabase.";
 const FALTA_MEJORAS =
-  "Para usar cumple parcialmente, notas de mejora, límites propios o elegir qué va a la CAPA falta aplicar la migración 20261229_mejoras_feedback.sql en Supabase.";
+  "Para usar cumple parcialmente, notas de mejora, límites propios o elegir qué va a la CAPA falta aplicar la migración 20261230_mejoras_feedback.sql en Supabase.";
 const sinColumna = (e: { code?: string; message?: string } | null) =>
   !!e && (e.code === "42703" || e.code === "PGRST204" || /column/i.test(e.message ?? ""));
 
-/** Límites de aceptación de la planta; sin la migración 20261229, los de siempre. */
+/** Límites de aceptación de la planta; sin la migración 20261230, los de siempre. */
 async function configDePlanta(db: ReturnType<typeof getSupabaseAdmin>, plantId: string): Promise<{ config: ConfigAutoinspeccion; propia: boolean }> {
   const { data, error } = await db.from("autoinspeccion_config").select("*").eq("plant_id", plantId).maybeSingle();
   if (error || !data) return { config: CONFIG_DEFECTO, propia: false };
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
     .select("id")
     .single();
   if (sinColumna(error)) {
-    // Base sin la migración 20261229: se guarda como antes si no se usó nada nuevo.
+    // Base sin la migración 20261230: se guarda como antes si no se usó nada nuevo.
     const usaNuevo =
       res.parcial > 0 ||
       !!oportunidadesMejora ||

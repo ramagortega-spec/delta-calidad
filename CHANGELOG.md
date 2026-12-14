@@ -10,7 +10,7 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - **Especificaciones y COAs**: la planta sube los COAs que le llegan por mail (PDF o foto) y el operario los elige en la recepción igual que los del portal (`/api/coas-recibidos`, `CoasRecibidos.tsx`). Cada especificación puede llevar su ficha técnica adjunta con SHA-256 (`/api/especificaciones/archivo`).
   - **HACCP**: 8 plantillas nuevas (viandas y catering, helados, conservas, fraccionado de secos, vegetales IV gama, jugos, chacinados secos, repostería), 12 en total. Antes de agregar se ve la lista y se eligen los peligros; después se editan como cualquier otro.
   - **Autoinspección BPM**: opción "cumple parcialmente" (suma la fracción que defina la planta), observación, oportunidad de mejora y mejora observada por ítem y en general, límites de aceptación definidos por el responsable (umbrales, valor del parcial, si un crítico impide el verde, criterio por ítem; cada recorrida guarda los que usó), contador de repeticiones por ítem y sección "Lo que se repite", y elección de qué hallazgos van a la CAPA (con atajo "solo lo que se repite").
-  - Migración sin aplicar: `20261229_mejoras_feedback.sql` (idempotente). Sin ella todo sigue andando como antes y cada pantalla avisa qué falta.
+  - Migración sin aplicar: `20261230_mejoras_feedback.sql` (idempotente). Sin ella todo sigue andando como antes y cada pantalla avisa qué falta.
 
 ## 2026-12-14 (permisos del service role)
 - **[Claude]** Arreglo tras publicar un POE en producción (Ramiro: la pantalla decía que faltaba la migración 20261225 aunque estaba aplicada):

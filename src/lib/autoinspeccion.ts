@@ -299,7 +299,7 @@ export interface Autoinspeccion {
   respuestas: Respuestas;
   puntaje: number | null;
   cumple: number;
-  /** Desde la migración 20261229. */
+  /** Desde la migración 20261230. */
   cumple_parcial?: number | null;
   no_cumple: number;
   no_aplica: number;
@@ -308,9 +308,9 @@ export interface Autoinspeccion {
   observaciones: string | null;
   oportunidades_mejora?: string | null;
   mejoras_observadas?: string | null;
-  /** Límites de aceptación con los que se calificó (desde 20261229). */
+  /** Límites de aceptación con los que se calificó (desde 20261230). */
   limites?: ConfigAutoinspeccion | null;
-  /** Ítems que se incluyeron en la CAPA (desde 20261229). */
+  /** Ítems que se incluyeron en la CAPA (desde 20261230). */
   capa_items?: string[] | null;
   capa_id: string | null;
   realizada_por_nombre: string;

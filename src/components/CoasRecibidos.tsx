@@ -105,7 +105,7 @@ export function CoasRecibidos({ plantId, canWrite, specs }: { plantId: string; c
       </p>
       {!migrado && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Para subir COAs desde acá falta aplicar la migración 20261229_mejoras_feedback.sql en Supabase.
+          Para subir COAs desde acá falta aplicar la migración 20261230_mejoras_feedback.sql en Supabase.
         </p>
       )}
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}

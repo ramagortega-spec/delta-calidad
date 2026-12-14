@@ -289,7 +289,7 @@ function Limites({
       </div>
       {!activa && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Para guardar límites propios falta aplicar la migración 20261229_mejoras_feedback.sql en Supabase. Mientras tanto se usan
+          Para guardar límites propios falta aplicar la migración 20261230_mejoras_feedback.sql en Supabase. Mientras tanto se usan
           los de siempre (85 y 70).
         </p>
       )}

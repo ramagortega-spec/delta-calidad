@@ -168,7 +168,7 @@ export interface MaterialSpec {
   parameters: SpecParameter[];
   active: boolean;
   updated_by_name: string | null;
-  /** Ficha técnica o especificación del proveedor (desde la migración 20261229). */
+  /** Ficha técnica o especificación del proveedor (desde la migración 20261230). */
   archivo_path?: string | null;
   archivo_sha256?: string | null;
   archivo_nombre?: string | null;
