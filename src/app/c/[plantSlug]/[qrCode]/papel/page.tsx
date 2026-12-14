@@ -181,7 +181,7 @@ export default function ArchivarPapelPage() {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold text-slate-900">Delta · Archivar planilla</span>
+            <span className="text-sm font-semibold text-slate-900">Grapalia · Archivar planilla</span>
           </div>
           <Link href={volver} className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
             <ArrowLeft className="h-3.5 w-3.5" /> Volver

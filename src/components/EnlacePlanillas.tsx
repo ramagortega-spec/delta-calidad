@@ -85,7 +85,7 @@ export function EnlacePlanillas({ plantId }: { plantId: string }) {
 
       {estado && !estado.baseLista && (
         <p className="mt-3 text-sm text-slate-600">
-          Esta instalación de Delta todavía no tiene preparado el enlace para planillas. Avisale a Delta.
+          Esta instalación de Grapalia todavía no tiene preparado el enlace para planillas. Avisale a Grapalia.
         </p>
       )}
 
@@ -99,7 +99,7 @@ export function EnlacePlanillas({ plantId }: { plantId: string }) {
         <div className="mt-3 space-y-3">
           {url && formula ? (
             <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
-              <p className="font-semibold">Copiá el enlace ahora: por seguridad, Delta no lo vuelve a mostrar.</p>
+              <p className="font-semibold">Copiá el enlace ahora: por seguridad, Grapalia no lo vuelve a mostrar.</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input readOnly value={url} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 rounded border border-emerald-200 bg-white px-2 py-1 font-mono text-xs" />
                 <button type="button" onClick={() => copiar(url, "enlace")} className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white">

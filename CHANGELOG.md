@@ -1,4 +1,4 @@
-# Changelog — Delta
+# Changelog — Grapalia
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
@@ -60,14 +60,6 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - El login enlaza a la página de inicio ("Conocé cómo funciona") en lugar de "Probala gratis".
   - Sin migraciones.
 
-## 2026-12-10 (activación en producción)
-- **[Antigravity]** Activación en producción completada (pasos 0–5 de `handoff-antigravity-activacion.md`):
-  - Aplicadas migraciones en Supabase (`wklfomnnmpgnqdbhfsul`): seguridad QR+PIN, tablas de carga por foto (apagada por defecto) y login del DT con aislamiento RLS por planta.
-  - Desactivado el registro público en Supabase Auth; alta del DT (`Ramiro Ortega`) y de 2 operarios iniciales en `pastas-san-martin` (solo hash bcrypt en Postgres).
-  - Configuradas variables de producción en Vercel (`SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`, sin `CARGA_FOTO_HABILITADA` ni `ANTHROPIC_API_KEY`).
-  - Conectado repo GitHub `ramagortega-spec/delta-calidad` (`main`) y desplegado a producción en https://delta-calidad.vercel.app (`dpl_AA1QY6c3CqHX4vnnmaYQg68XK5tk`, commit `5e57553`).
-  - Verificado en producción: `/` y `/auditoria` redirigen (`307`) a `/login`, lectura anónima en Supabase bloqueada (`401`).
-
 ## 2026-12-11 (fase A)
 - **[Claude]** Fase A de la hoja de ruta comercial (pedido de Ramiro: "ok sigamos"):
   - Migración `supabase/migrations/20261212_fase_a.sql` (idempotente): `checkpoints.frequency` (`diaria` / `semanal` / `mensual`; `daily_target` pasa a ser la meta por período) y nuevo `control_type` `reception`; tabla `reception_logs` (append-only, hora del servidor); CAPAs con `source` `reception_alert`; tabla `dt_activities` (bitácora del DT, append-only); tabla `issued_documents` (documentos emitidos con hash SHA-256 de los registros que cubren, inmutable). Probada en Postgres 16 local con `checklist_items` jsonb y text[].
@@ -87,32 +79,6 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - La pantalla del operario lee planta y punto de control por `GET /api/qr-context` (valida la firma del QR), porque la clave pública ya no lee tablas.
   - Enmiendas desde el tablero (temperaturas y POES) con motivo obligatorio y firma; el PDF de auditoría las muestra junto al original e indica quién emitió el informe.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
-
-## 2026-12-10
-- **[Antigravity]** Inicialización de la carpeta del proyecto (`AGENTS.md`, `README.md`, `CHANGELOG.md`) siguiendo las reglas de aislamiento de la bóveda.
-- **[Antigravity]** Confirmado stack técnico del MVP en `AGENTS.md`: Next.js + TypeScript + Tailwind + Supabase + Vercel, con carga web móvil por QR por sector/equipo.
-- **[Antigravity]** Construido MVP v0.1 completo conectado a Supabase (`wklfomnnmpgnqdbhfsul`): esquema Postgres + datos demo (`plants`, `checkpoints`, `temperature_logs`, `poes_logs`, `capas`), tablero semáforo (`/`), carga móvil por QR (`/c/[plantSlug]/[qrCode]`), generador de carteles QR imprimibles (`/qr`) y paquete de auditoría PDF (`/auditoria`).
-- **[Antigravity]** Desplegado a producción en Vercel: https://delta-calidad.vercel.app (`dpl_2phy5CV3UGcBA3YGncsYtzReyMxK`).
-- **[Claude]** Seguridad e integridad de la carga por QR (punto 1 del acuerdo de factibilidad, `R:\Proyectos\Discusiones\discussion-delta.md`):
-  - Migración `supabase/migrations/20261210_seguridad_carga.sql`: tabla `operators` con PIN (bcrypt) y bloqueo tras 10 fallos en 15 min; se revoca toda escritura anónima en `temperature_logs`, `poes_logs` y `capas`; registros append-only (trigger impide UPDATE/DELETE) con hora del servidor; columnas `operator_id`, `amends_id` y `amendment_reason` para enmiendas; CAPAs con reporte original inmutable (solo cambia el seguimiento). Probada contra Postgres 16 local con tablas equivalentes.
-  - Nuevo `POST /api/registros`: valida firma HMAC del QR y PIN en el servidor, recalcula fuera de rango con los datos del punto de control y escribe con service role.
-  - `GET /api/qr-tokens` firma los carteles; `/qr` imprime URLs con `?t=`. Los carteles viejos dejan de funcionar: hay que reimprimir.
-  - Formulario móvil pide PIN en lugar de nombre libre. Tablero cambia estado de CAPA vía `POST /api/capas/[id]/estado`.
-  - Nuevas variables de servidor: `SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`. Pendiente: lectura sigue pública hasta tener login de DT; UI de enmiendas.
-  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
-
-
-## 2026-12-10 (carga por foto)
-- **[Claude]** Primera función de IA: foto de planilla en papel → registros (temperaturas, POES y desvíos/CAPA).
-  - Nueva pantalla `/c/[plantSlug]/[qrCode]/foto` (acceso desde la carga QR): PIN, foto, revisión fila por fila (confianza, avisos de la IA, fuera de rango en rojo con acción correctiva obligatoria) y confirmación con PIN.
-  - `POST /api/planillas/extraer`: valida QR + PIN, límite 30 fotos/planta/hora, guarda la imagen en Storage privado (`planillas`) con su SHA-256 y transcribe con Claude (`claude-opus-5-5`, salida JSON con esquema, fallback automático ante rechazos). No escribe registros.
-  - `POST /api/planillas/confirmar`: revalida todo en el servidor antes de escribir, toma la importación de forma atómica (sin doble confirmación) y guarda con `origin = 'foto'`, fecha/firma del papel y referencia a la foto. Mismas alertas/CAPAs que la carga manual.
-  - La lógica de carga (QR + PIN, rango, CAPA automática) pasó a `src/lib/registros.ts` y la comparten `/api/registros` y la carga por foto.
-  - Tablero y paquete de auditoría usan la fecha de la planilla para cargas por foto (marcadas "FOTO") y muestran la firma del papel.
-  - Migración `supabase/migrations/20261211_carga_foto.sql`: tabla `photo_imports` (sin acceso anónimo, no se borra, foto y extracción inmutables, estados controlados), bucket privado, columnas de origen con checks. Probada contra Postgres 16 local.
-  - Nueva variable de servidor: `ANTHROPIC_API_KEY`. Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
-- **[Claude]** Carga por foto apagada por defecto (decisión de Ramiro: carga diaria solo por QR + PIN; la foto queda para contingencia). Se activa con `CARGA_FOTO_HABILITADA=true`; sin eso el botón no aparece y `/api/planillas/*` responde 403. `ANTHROPIC_API_KEY` deja de ser necesaria para desplegar.
-- **[Claude]** `/qr`: si un punto de control no tiene token firmado no se genera el QR ni el botón "Abrir formulario" (se muestra "QR sin firmar: no imprimir"), y se avisa si `/api/qr-tokens` responde sin tokens. Se publica junto con los fixes de Antigravity (`?t=` en "Abrir formulario" y aviso de error).
 
 ## 2026-12-11 (COAs en recepción)
 - **[Claude]** Recepciones orientadas a COAs (pedido de Ramiro: "me parece mejor que sea de coas"):
@@ -173,7 +139,6 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - `GET /api/exportar` y botón en Ajustes.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
 
-
 ## 2026-12-11 (fase 3: portal de proveedores, sensores y lectura de COAs)
 - **[Claude]** Pedido de Ramiro ("cuando termines seguí con lo siguiente y luego con lo siguiente"): fase 3 del informe de puntos flojos y mejoras.
   - Migración `supabase/migrations/20261218_fase_3.sql` (idempotente): tablas `proveedor_links` y `sensores` (solo se pueden revocar, trigger `solo_revocar_guard`), `coas_previos` (inmutable, con SHA-256) y `coa_lecturas_ia`; `reception_logs.coa_previo_id` (un COA del proveedor por recepción) y `temperature_logs.sensor_id` con origen `sensor`. Probada en Postgres 16 local, incluida la segunda corrida.
@@ -221,3 +186,36 @@ Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
   - Correo al DT y al dueño 7 días y 1 día antes del fin de la prueba (`src/lib/aviso-prueba.ts`, en el cron diario).
   - Comentarios desde el panel y la pantalla del operario (`POST /api/comentarios`), lista en `/comentarios` para `COMENTARIOS_ADMIN_EMAILS`, aviso a `COMENTARIOS_CORREO`.
   - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-10 (activación en producción)
+- **[Antigravity]** Activación en producción completada (pasos 0–5 de `handoff-antigravity-activacion.md`):
+  - Aplicadas migraciones en Supabase (`wklfomnnmpgnqdbhfsul`): seguridad QR+PIN, tablas de carga por foto (apagada por defecto) y login del DT con aislamiento RLS por planta.
+  - Desactivado el registro público en Supabase Auth; alta del DT (`Ramiro Ortega`) y de 2 operarios iniciales en `pastas-san-martin` (solo hash bcrypt en Postgres).
+  - Configuradas variables de producción en Vercel (`SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`, sin `CARGA_FOTO_HABILITADA` ni `ANTHROPIC_API_KEY`).
+  - Conectado repo GitHub `ramagortega-spec/delta-calidad` (`main`) y desplegado a producción en https://delta-calidad.vercel.app (`dpl_AA1QY6c3CqHX4vnnmaYQg68XK5tk`, commit `5e57553`).
+  - Verificado en producción: `/` y `/auditoria` redirigen (`307`) a `/login`, lectura anónima en Supabase bloqueada (`401`).
+
+## 2026-12-10
+- **[Antigravity]** Inicialización de la carpeta del proyecto (`AGENTS.md`, `README.md`, `CHANGELOG.md`) siguiendo las reglas de aislamiento de la bóveda.
+- **[Antigravity]** Confirmado stack técnico del MVP en `AGENTS.md`: Next.js + TypeScript + Tailwind + Supabase + Vercel, con carga web móvil por QR por sector/equipo.
+- **[Antigravity]** Construido MVP v0.1 completo conectado a Supabase (`wklfomnnmpgnqdbhfsul`): esquema Postgres + datos demo (`plants`, `checkpoints`, `temperature_logs`, `poes_logs`, `capas`), tablero semáforo (`/`), carga móvil por QR (`/c/[plantSlug]/[qrCode]`), generador de carteles QR imprimibles (`/qr`) y paquete de auditoría PDF (`/auditoria`).
+- **[Antigravity]** Desplegado a producción en Vercel: https://delta-calidad.vercel.app (`dpl_2phy5CV3UGcBA3YGncsYtzReyMxK`).
+- **[Claude]** Seguridad e integridad de la carga por QR (punto 1 del acuerdo de factibilidad, `R:\Proyectos\Discusiones\discussion-delta.md`):
+  - Migración `supabase/migrations/20261210_seguridad_carga.sql`: tabla `operators` con PIN (bcrypt) y bloqueo tras 10 fallos en 15 min; se revoca toda escritura anónima en `temperature_logs`, `poes_logs` y `capas`; registros append-only (trigger impide UPDATE/DELETE) con hora del servidor; columnas `operator_id`, `amends_id` y `amendment_reason` para enmiendas; CAPAs con reporte original inmutable (solo cambia el seguimiento). Probada contra Postgres 16 local con tablas equivalentes.
+  - Nuevo `POST /api/registros`: valida firma HMAC del QR y PIN en el servidor, recalcula fuera de rango con los datos del punto de control y escribe con service role.
+  - `GET /api/qr-tokens` firma los carteles; `/qr` imprime URLs con `?t=`. Los carteles viejos dejan de funcionar: hay que reimprimir.
+  - Formulario móvil pide PIN en lugar de nombre libre. Tablero cambia estado de CAPA vía `POST /api/capas/[id]/estado`.
+  - Nuevas variables de servidor: `SUPABASE_SERVICE_ROLE_KEY`, `QR_SIGNING_SECRET`. Pendiente: lectura sigue pública hasta tener login de DT; UI de enmiendas.
+  - Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+
+## 2026-12-10 (carga por foto)
+- **[Claude]** Primera función de IA: foto de planilla en papel → registros (temperaturas, POES y desvíos/CAPA).
+  - Nueva pantalla `/c/[plantSlug]/[qrCode]/foto` (acceso desde la carga QR): PIN, foto, revisión fila por fila (confianza, avisos de la IA, fuera de rango en rojo con acción correctiva obligatoria) y confirmación con PIN.
+  - `POST /api/planillas/extraer`: valida QR + PIN, límite 30 fotos/planta/hora, guarda la imagen en Storage privado (`planillas`) con su SHA-256 y transcribe con Claude (`claude-opus-5-5`, salida JSON con esquema, fallback automático ante rechazos). No escribe registros.
+  - `POST /api/planillas/confirmar`: revalida todo en el servidor antes de escribir, toma la importación de forma atómica (sin doble confirmación) y guarda con `origin = 'foto'`, fecha/firma del papel y referencia a la foto. Mismas alertas/CAPAs que la carga manual.
+  - La lógica de carga (QR + PIN, rango, CAPA automática) pasó a `src/lib/registros.ts` y la comparten `/api/registros` y la carga por foto.
+  - Tablero y paquete de auditoría usan la fecha de la planilla para cargas por foto (marcadas "FOTO") y muestran la firma del papel.
+  - Migración `supabase/migrations/20261211_carga_foto.sql`: tabla `photo_imports` (sin acceso anónimo, no se borra, foto y extracción inmutables, estados controlados), bucket privado, columnas de origen con checks. Probada contra Postgres 16 local.
+  - Nueva variable de servidor: `ANTHROPIC_API_KEY`. Sin aplicar en Supabase ni desplegar: requiere OK de Ramiro.
+- **[Claude]** Carga por foto apagada por defecto (decisión de Ramiro: carga diaria solo por QR + PIN; la foto queda para contingencia). Se activa con `CARGA_FOTO_HABILITADA=true`; sin eso el botón no aparece y `/api/planillas/*` responde 403. `ANTHROPIC_API_KEY` deja de ser necesaria para desplegar.
+- **[Claude]** `/qr`: si un punto de control no tiene token firmado no se genera el QR ni el botón "Abrir formulario" (se muestra "QR sin firmar: no imprimir"), y se avisa si `/api/qr-tokens` responde sin tokens. Se publica junto con los fixes de Antigravity (`?t=` en "Abrir formulario" y aviso de error).
