@@ -61,7 +61,7 @@ export function listaMaestra<T extends PoeDocumento>(docs: T[], iso: string): T[
 
 /** La tabla todavía no existe (migración 20261225 sin aplicar). */
 export function faltaTablaPoe(error: { code?: string; message?: string } | null): boolean {
-  return !!error && (error.code === "42P01" || error.code === "PGRST205" || /poe_documentos|publicar_poe/.test(error.message ?? ""));
+  return !!error && error.code !== "42501" && (error.code === "42P01" || error.code === "PGRST205" || /poe_documentos|publicar_poe/.test(error.message ?? ""));
 }
 
 export const MENSAJE_FALTA_MIGRACION_POE =

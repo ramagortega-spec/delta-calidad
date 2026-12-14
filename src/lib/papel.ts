@@ -92,7 +92,7 @@ export function textoPeriodo(desde: string, hasta: string): string {
 
 /** La tabla todavía no existe (migración 20261224 sin aplicar). */
 export function faltaTablaPapel(error: { code?: string; message?: string } | null): boolean {
-  return !!error && (error.code === "42P01" || error.code === "PGRST205" || /planillas_papel/.test(error.message ?? ""));
+  return !!error && error.code !== "42501" && (error.code === "42P01" || error.code === "PGRST205" || /planillas_papel/.test(error.message ?? ""));
 }
 
 export const MENSAJE_FALTA_MIGRACION_PAPEL =
