@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   try {
     uso = await usarEnlace(db, token);
   } catch {
-    return texto("Delta no pudo leer los datos ahora. Probá de nuevo en unos minutos.", 503);
+    return texto("Grapalia no pudo leer los datos ahora. Probá de nuevo en unos minutos.", 503);
   }
   if (!uso) return texto("No encontrado", 404);
   if (!uso.permitido) {
@@ -51,6 +51,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       },
     });
   } catch {
-    return texto("Delta no pudo leer los datos ahora. Probá de nuevo en unos minutos.", 503);
+    return texto("Grapalia no pudo leer los datos ahora. Probá de nuevo en unos minutos.", 503);
   }
 }

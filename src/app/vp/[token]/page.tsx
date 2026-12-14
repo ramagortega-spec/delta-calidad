@@ -7,7 +7,7 @@ import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Delta · Vigencia del procedimiento",
+  title: "Vigencia del procedimiento",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
@@ -45,7 +45,7 @@ export default async function VigenciaPoePage({ params }: { params: Promise<{ to
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-10">
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
           <ShieldAlert className="mb-2 h-6 w-6" />
-          Este código no corresponde a ningún procedimiento registrado en Delta.
+          Este código no corresponde a ningún procedimiento registrado en Grapalia.
         </div>
       </main>
     );
@@ -72,7 +72,7 @@ export default async function VigenciaPoePage({ params }: { params: Promise<{ to
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
           <ShieldCheck className="h-4 w-4" />
         </span>
-        <span className="text-sm font-semibold">Delta · Vigencia del procedimiento</span>
+        <span className="text-sm font-semibold">Grapalia · Vigencia del procedimiento</span>
       </div>
       <div
         className={`rounded-2xl border p-5 ${esVigente ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"}`}

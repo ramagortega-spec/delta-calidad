@@ -45,7 +45,7 @@ export class EnlaceError extends Error {
 }
 
 export const MENSAJE_FALTA_BASE =
-  "Esta instalación de Delta todavía no tiene preparado el enlace para planillas. Avisale a Delta.";
+  "Esta instalación de Grapalia todavía no tiene preparado el enlace para planillas. Avisale a Grapalia.";
 
 export async function estadoEnlace(db: SupabaseClient, plantId: string): Promise<EstadoEnlace & { baseLista: boolean }> {
   const { data, error } = await db

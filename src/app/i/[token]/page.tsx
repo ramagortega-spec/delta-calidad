@@ -300,7 +300,7 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
           <Seccion titulo={`${papel.length > 0 ? 8 : 7}. Procedimientos (POE) vigentes (${poes.length})`}>
             <p className="mb-2 text-slate-600">
               Versión que regía de cada procedimiento al preparar esta carpeta. Las versiones anteriores quedan guardadas en
-              Delta.
+              Grapalia.
             </p>
             <table className="w-full text-left">
               <thead>
