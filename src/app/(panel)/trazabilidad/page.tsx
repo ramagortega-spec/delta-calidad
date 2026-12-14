@@ -8,6 +8,7 @@ import { Boxes, Copy, Plus, Search, Trash2, Truck } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { usePlant } from "@/components/PlantProvider";
 import { supabase } from "@/lib/supabase";
+import { SaldosLotes } from "@/components/SaldosLotes";
 import type { Despacho, LoteProduccion, ResultadoRetiro } from "@/lib/trazabilidad";
 
 interface Recepcion {
@@ -116,6 +117,8 @@ export default function TrazabilidadPage() {
         {aviso && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{aviso}</p>}
 
         <Retiro plantId={plant.id} canWrite={canWrite} onRegistrado={() => hecho("Simulacro registrado.")} />
+
+        <SaldosLotes key={aviso ?? ""} plantId={plant.id} canWrite={canWrite} />
 
         {canWrite && <NuevoLote plantId={plant.id} recepciones={recepciones} onGuardado={() => hecho("Lote guardado.")} onError={setError} />}
 

@@ -2,6 +2,15 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-13 (plan HACCP, saldo por lote y autoinspección BPM)
+- **[Claude]** Tres funciones nuevas, todas sin IA ni APIs pagas (pedido de Ramiro: "ok programemos las 3"):
+  - **Plan HACCP liviano** (`/haccp`, `src/lib/haccp.ts`, `/api/haccp`): análisis de peligros por etapa (biológico, químico, físico, alérgeno) con severidad × probabilidad, árbol de decisión del Codex en cuatro preguntas sí/no y, para cada PCC, límite crítico, monitoreo, acción correctiva, verificación y el punto de control con QR que lo monitorea. Plantillas por rubro (lácteos, cárnicos, panificados, pastas) como punto de partida que revisa el DT. Aprobación por versiones con SHA-256 y quién aprobó. Tarjeta por PCC con los registros, desvíos y CAPAs abiertas de los últimos 30 días.
+  - **CAPA del PCC**: un desvío de temperatura, POES o BPM en un punto vinculado a un PCC abre la CAPA como crítica, con el código del PCC y su límite (`src/lib/registros.ts`). Sin plan o sin la migración, la CAPA queda como antes.
+  - **Saldo y vencimiento por lote** (en Lotes, `src/lib/saldos.ts`, `src/components/SaldosLotes.tsx`, `/api/lotes/bajas`): producido − despachado y recibido − usado en producción, menos descartes y mermas. Lee las cantidades escritas como texto ("120 kg", "1.500 u", "30 cajas", g→kg, ml→l); si las unidades no coinciden, el lote queda "sin dato" y avisa igual por vencimiento. Avisa lo vencido o por vencer en 7 días con saldo. Bajas (descarte, merma, cierre) que no se borran: se anulan con motivo.
+  - **Autoinspección BPM** (`/autoinspeccion`, `src/lib/autoinspeccion.ts`, `/api/autoinspeccion`): 34 ítems en 8 secciones, 8 críticos. Puntaje = cumple / (cumple + no cumple); verde desde 85, amarillo desde 70, rojo debajo; un crítico que no cumple impide el verde. El servidor calcula el puntaje. Opción de abrir una CAPA con los ítems que no cumplen. Historial con detalle imprimible.
+  - **Qué falta** suma, por planta: lotes vencidos o por vencer con saldo, autoinspección del mes sin hacer, plan HACCP con cambios sin aprobar y PCC sin punto de control. Menú con HACCP y Autoinspección. Exportación con las tablas nuevas.
+  - Migraciones sin aplicar: `20261226_plan_haccp.sql`, `20261227_saldos_lotes.sql`, `20261228_autoinspeccion_bpm.sql` (idempotentes, RLS de solo lectura para miembros, escritura solo del servidor). El código funciona sin ellas: cada pantalla avisa qué migración falta y el saldo se calcula igual sin bajas.
+
 ## 2026-12-13 (nombre Grapalia y precio USD 45)
 - **[Claude]** Pedido de Ramiro ("Corregí esos restos"):
   - El nombre visible pasa de "Delta" a "Grapalia" en pantallas, títulos, manifiesto, términos, privacidad, correos de avisos y de comentarios, y la descripción de la suscripción de Mercado Pago. No cambian el repositorio, las tablas, las variables de entorno ni los nombres internos.

@@ -14,6 +14,7 @@ import { desdePeriodos, momentosPorPunto } from "@/lib/pendientes";
 import { diaAR } from "@/lib/agenda";
 import { formatDateTimeAR } from "@/lib/format";
 import type { Capa, Checkpoint, Plant } from "@/lib/types";
+import { OtrosPendientes } from "@/components/OtrosPendientes";
 
 interface Fila {
   cp: Checkpoint;
@@ -167,6 +168,13 @@ export default function PendientesPage() {
                     <li className="px-4 py-3 text-sm text-slate-500">Sin controles programados.</li>
                   )}
                 </ul>
+                <OtrosPendientes
+                  plantId={plant.id}
+                  abrir={(href) => {
+                    selectPlant(plant.slug);
+                    router.push(href);
+                  }}
+                />
               </section>
             );
           })}
