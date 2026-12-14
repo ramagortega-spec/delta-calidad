@@ -2,6 +2,16 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (feedback de Ramiro: marca, menú lateral, COAs por mail, HACCP y autoinspección)
+- **[Claude]** Cambios pedidos por Ramiro después de probar producción:
+  - **Marca**: el logo elegido el 12/12 (la palabra "grapalia" con una grapa como punto de la i y el ícono de la g con la grapa, `src/components/Logo.tsx`, `src/app/icon.svg`, `public/grapalia-*.svg`), tipografía Instrument Sans en toda la app (`next/font`, servida desde el propio sitio) y el verde #047857 de la web como tono principal.
+  - **Menú**: la fila de pestañas con scroll horizontal pasa a una barra lateral fija agrupada (Día a día, Registros, Sistema de calidad, Inspección) y, en el celular, a un botón "Menú" que abre el mismo panel.
+  - "Qué falta" pasa a llamarse **Pendientes**. P2 del árbol HACCP: "¿Esta etapa está hecha para eliminar el peligro / bajarlo a un nivel aceptable?".
+  - **Especificaciones y COAs**: la planta sube los COAs que le llegan por mail (PDF o foto) y el operario los elige en la recepción igual que los del portal (`/api/coas-recibidos`, `CoasRecibidos.tsx`). Cada especificación puede llevar su ficha técnica adjunta con SHA-256 (`/api/especificaciones/archivo`).
+  - **HACCP**: 8 plantillas nuevas (viandas y catering, helados, conservas, fraccionado de secos, vegetales IV gama, jugos, chacinados secos, repostería), 12 en total. Antes de agregar se ve la lista y se eligen los peligros; después se editan como cualquier otro.
+  - **Autoinspección BPM**: opción "cumple parcialmente" (suma la fracción que defina la planta), observación, oportunidad de mejora y mejora observada por ítem y en general, límites de aceptación definidos por el responsable (umbrales, valor del parcial, si un crítico impide el verde, criterio por ítem; cada recorrida guarda los que usó), contador de repeticiones por ítem y sección "Lo que se repite", y elección de qué hallazgos van a la CAPA (con atajo "solo lo que se repite").
+  - Migración sin aplicar: `20261229_mejoras_feedback.sql` (idempotente). Sin ella todo sigue andando como antes y cada pantalla avisa qué falta.
+
 ## 2026-12-13 (plan HACCP, saldo por lote y autoinspección BPM)
 - **[Claude]** Tres funciones nuevas, todas sin IA ni APIs pagas (pedido de Ramiro: "ok programemos las 3"):
   - **Plan HACCP liviano** (`/haccp`, `src/lib/haccp.ts`, `/api/haccp`): análisis de peligros por etapa (biológico, químico, físico, alérgeno) con severidad × probabilidad, árbol de decisión del Codex en cuatro preguntas sí/no y, para cada PCC, límite crítico, monitoreo, acción correctiva, verificación y el punto de control con QR que lo monitorea. Plantillas por rubro (lácteos, cárnicos, panificados, pastas) como punto de partida que revisa el DT. Aprobación por versiones con SHA-256 y quién aprobó. Tarjeta por PCC con los registros, desvíos y CAPAs abiertas de los últimos 30 días.

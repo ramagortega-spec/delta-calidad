@@ -92,7 +92,7 @@ const PREGUNTAS = [
   },
   {
     p: "¿Sirve si soy DT de varias plantas?",
-    r: "Sí. Con un solo usuario cambiás de planta desde la barra superior y ves qué falta en todas.",
+    r: "Sí. Con un solo usuario cambiás de planta desde la barra superior y ves los pendientes de todas.",
   },
   {
     p: "¿Mis datos quedan atados a Grapalia?",

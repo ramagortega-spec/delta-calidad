@@ -4,8 +4,9 @@
 // registrada. No tiene enlaces a archivos (los COA se ven solo desde el panel), salvo las fotos de
 // las planillas en papel archivadas y de los POE vigentes: se abren con un link temporal que se
 // genera en cada apertura.
+import { LogoIcono } from "@/components/Logo";
 import type { Metadata } from "next";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { linkVigente } from "@/lib/inspeccion";
 import { recolectar } from "@/lib/documentos";
@@ -90,7 +91,7 @@ export default async function InspeccionPage({ params }: { params: Promise<{ tok
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <header className="border-b-2 border-slate-900 pb-4">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
-          <ShieldCheck className="h-4 w-4" /> Carpeta para inspección · solo lectura
+          <LogoIcono className="h-4 w-4" /> Carpeta para inspección · solo lectura
         </div>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">{plant?.name ?? "Establecimiento"}</h1>
         <p className="text-sm text-slate-600">

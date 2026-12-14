@@ -19,7 +19,9 @@ import {
   mismoPlan,
   esSignificativo,
   NIVEL_LABEL,
+  plantillaHaccp,
   PREGUNTAS,
+  respuestasUsadas,
   riesgo,
   RUBROS_HACCP,
   TIPO_PELIGRO_LABEL,
@@ -679,11 +681,21 @@ function Plantilla({ plantId, onHecho, onError }: { plantId: string; onHecho: (t
   const [rubro, setRubro] = useState(RUBROS_HACCP[0].id);
   const [producto, setProducto] = useState("");
   const [cargando, setCargando] = useState(false);
+  const lista = useMemo(() => plantillaHaccp(rubro), [rubro]);
+  const [elegidos, setElegidos] = useState<Set<number>>(() => new Set(lista.map((_, i) => i)));
+  useEffect(() => setElegidos(new Set(lista.map((_, i) => i))), [lista]);
+  const alternar = (i: number) =>
+    setElegidos((x) => {
+      const n = new Set(x);
+      if (n.has(i)) n.delete(i);
+      else n.add(i);
+      return n;
+    });
   const cargar = async () => {
     setCargando(true);
     try {
-      const r = await llamar({ accion: "plantilla", plantId, rubro, producto });
-      onHecho(`Se agregaron ${r.agregados} peligros sugeridos. Revisalos, ajustá los límites y vinculá cada PCC a su punto de control.`);
+      const r = await llamar({ accion: "plantilla", plantId, rubro, producto, indices: [...elegidos] });
+      onHecho(`Se agregaron ${r.agregados} peligros sugeridos. Revisalos, adaptalos a tu proceso (podés editar o desactivar cada uno) y vinculá cada PCC a su punto de control.`);
     } catch (e) {
       onError(e instanceof Error ? e.message : "No se pudo cargar la plantilla");
     } finally {
@@ -694,15 +706,16 @@ function Plantilla({ plantId, onHecho, onError }: { plantId: string; onHecho: (t
     <section className="no-print rounded-xl border border-dashed border-slate-300 bg-white p-5">
       <h2 className="mb-1 font-semibold text-slate-900">Empezar con una plantilla</h2>
       <p className="mb-3 text-xs text-slate-500">
-        Agrega peligros típicos del rubro con una respuesta sugerida al árbol. Son un punto de partida: el Director Técnico
-        los revisa, ajusta los límites críticos a su proceso validado y aprueba el plan.{" "}
+        Hay {RUBROS_HACCP.length} rubros con peligros típicos y una respuesta sugerida al árbol. Elegí cuáles te sirven: después
+        cada uno se edita como cualquier otro peligro (etapa, límites, medidas) o se desactiva. Son un punto de partida: el
+        Director Técnico los adapta a su proceso validado y aprueba el plan.{" "}
         <Link href="/configuracion" className="font-semibold text-emerald-700 hover:underline">
           Los puntos de control con QR se crean en Ajustes
         </Link>
         .
       </p>
       <div className="flex flex-wrap gap-2">
-        <select className={`${input} sm:w-64`} value={rubro} onChange={(e) => setRubro(e.target.value as typeof rubro)}>
+        <select className={`${input} sm:w-80`} value={rubro} onChange={(e) => setRubro(e.target.value as typeof rubro)}>
           {RUBROS_HACCP.map((r) => (
             <option key={r.id} value={r.id}>
               {r.nombre}
@@ -710,8 +723,31 @@ function Plantilla({ plantId, onHecho, onError }: { plantId: string; onHecho: (t
           ))}
         </select>
         <input className={`${input} sm:w-56`} value={producto} onChange={(e) => setProducto(e.target.value)} placeholder="Producto (opcional)" maxLength={120} />
-        <button onClick={cargar} disabled={cargando} className={`${boton} bg-slate-900 text-white`}>
-          {cargando ? "Cargando…" : "Agregar plantilla"}
+      </div>
+      <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
+        {lista.map((x, i) => {
+          const pcc = x.respuestas ? arbol(respuestasUsadas(x.respuestas)).pcc === true : false;
+          return (
+            <li key={i}>
+              <label className="flex cursor-pointer items-start gap-2 px-3 py-2 hover:bg-slate-50">
+                <input type="checkbox" className="mt-0.5" checked={elegidos.has(i)} onChange={() => alternar(i)} />
+                <span className="flex-1">
+                  <span className="font-semibold text-slate-800">{x.etapa}</span>
+                  <span className="text-slate-500"> · {TIPO_PELIGRO_LABEL[x.tipo]}</span>
+                  {pcc && <span className="ml-1 rounded bg-red-50 px-1 font-semibold text-red-700">PCC sugerido</span>}
+                  <span className="block text-slate-600">{x.peligro}</span>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button onClick={cargar} disabled={cargando || elegidos.size === 0} className={`${boton} bg-slate-900 text-white`}>
+          {cargando ? "Cargando…" : `Agregar ${elegidos.size} ${elegidos.size === 1 ? "peligro" : "peligros"}`}
+        </button>
+        <button type="button" onClick={() => setElegidos(elegidos.size === lista.length ? new Set() : new Set(lista.map((_, i) => i)))} className="text-xs font-semibold text-emerald-700 hover:underline">
+          {elegidos.size === lista.length ? "Desmarcar todos" : "Marcar todos"}
         </button>
       </div>
     </section>

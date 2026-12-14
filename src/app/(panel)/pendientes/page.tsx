@@ -1,6 +1,6 @@
 "use client";
 
-// "Qué falta hoy": controles pendientes del período en curso en todas las plantas del usuario.
+// "Pendientes": controles pendientes del período en curso en todas las plantas del usuario.
 // Pensado para el DT con varias plantas: de un vistazo ve dónde falta cargar y dónde hay desvíos.
 import { conMeta, TIPO_LABEL } from "@/lib/puntos";
 import { useCallback, useEffect, useState } from "react";
@@ -85,7 +85,7 @@ export default function PendientesPage() {
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Qué falta</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Pendientes</h1>
             <p className="text-sm text-slate-600">
               {loading
                 ? "Revisando tus plantas…"

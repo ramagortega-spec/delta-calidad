@@ -2,10 +2,11 @@
 
 // Carga por foto: el operario saca una foto de la planilla en papel, la IA la transcribe y
 // el operario revisa/corrige fila por fila antes de confirmar con su PIN.
+import { LogoIcono } from "@/components/Logo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import type { CapaSeverity, Checkpoint } from "@/lib/types";
 import { idDispositivo } from "@/lib/cola-sin-conexion";
 import { comprimirFoto } from "@/lib/comprimir-foto";
@@ -314,9 +315,7 @@ export default function CargaPorFotoPage() {
       <div className="border-b border-slate-200 bg-white px-4 py-3">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
+            <LogoIcono className="h-7 w-7" />
             <span className="text-sm font-semibold text-slate-900">Grapalia · Planilla por foto</span>
           </div>
           <Link href={volver} className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">

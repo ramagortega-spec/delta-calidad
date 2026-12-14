@@ -149,7 +149,13 @@ export async function POST(req: Request) {
       .eq("activo", true);
     if (sinTabla(eErr)) return err(FALTA_MIGRACION, 409);
     const base = Math.max(0, ...(existentes ?? []).map((e) => Number(e.orden) || 0));
-    const plantilla = plantillaHaccp(rubro);
+    // El DT puede elegir qué peligros de la plantilla agregar (índices); sin lista, se agregan todos.
+    const completa = plantillaHaccp(rubro);
+    const elegidos = Array.isArray(body.indices)
+      ? new Set((body.indices as unknown[]).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < completa.length))
+      : null;
+    const plantilla = elegidos ? completa.filter((_, i) => elegidos.has(i)) : completa;
+    if (plantilla.length === 0) return err("Elegí al menos un peligro de la plantilla");
     if ((existentes ?? []).length + plantilla.length > MAX_PELIGROS) return err(`El plan admite hasta ${MAX_PELIGROS} peligros`);
     // Las etapas mantienen su orden: cada etapa nueva suma 10.
     const ordenEtapa = new Map<string, number>();

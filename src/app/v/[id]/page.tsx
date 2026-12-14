@@ -1,8 +1,9 @@
 "use client";
 
 // Página pública de verificación: la abre un inspector o auditor al escanear el QR del PDF.
+import { LogoIcono } from "@/components/Logo";
 import { use, useEffect, useState } from "react";
-import { CheckCircle2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
 import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 
 interface Verificacion {
@@ -37,9 +38,7 @@ export default function VerificarPage({ params }: { params: Promise<{ id: string
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-10">
       <div className="mb-6 flex items-center gap-2 text-slate-900">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-          <ShieldCheck className="h-5 w-5" />
-        </span>
+        <LogoIcono className="h-8 w-8" />
         <span className="text-lg font-semibold tracking-tight">Grapalia · Verificación de documento</span>
       </div>
 

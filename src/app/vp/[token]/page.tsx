@@ -1,7 +1,8 @@
 // Vigencia pública de un POE: la abre quien escanea el QR de la carátula impresa. Dice si esa
 // versión es la vigente y, si no, cuál rige. No muestra el contenido del procedimiento.
+import { LogoIcono } from "@/components/Logo";
 import type { Metadata } from "next";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { formatDateAR, formatDateTimeAR } from "@/lib/format";
 
@@ -69,9 +70,7 @@ export default async function VigenciaPoePage({ params }: { params: Promise<{ to
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-10">
       <div className="mb-6 flex items-center gap-2 text-slate-900">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-          <ShieldCheck className="h-4 w-4" />
-        </span>
+        <LogoIcono className="h-8 w-8" />
         <span className="text-sm font-semibold">Grapalia · Vigencia del procedimiento</span>
       </div>
       <div

@@ -1,11 +1,11 @@
 "use client";
 
 // Especificaciones > Portal de proveedores: enlaces para que cada proveedor suba el COA antes de la
-// entrega, y lista de COAs recibidos (si ya se usaron en una recepción). El enlace se muestra una sola
+// entrega. Los COAs que llegan se listan en CoasRecibidos. El enlace se muestra una sola
 // vez al crearlo; después solo se puede revocar.
 import { useCallback, useEffect, useState } from "react";
-import { Copy, FileText, Link2, Plus } from "lucide-react";
-import { formatDateAR, formatDateTimeAR } from "@/lib/format";
+import { Copy, Link2, Plus } from "lucide-react";
+import { formatDateAR } from "@/lib/format";
 import { DIAS_LINK_PROVEEDOR, DIAS_LINK_PROVEEDOR_DEFECTO } from "@/lib/proveedores-comun";
 
 interface LinkProv {
@@ -18,23 +18,11 @@ interface LinkProv {
   revoked_at: string | null;
 }
 
-interface CoaRecibido {
-  id: string;
-  proveedor: string;
-  producto: string;
-  lote: string | null;
-  vencimiento: string | null;
-  fecha_entrega: string | null;
-  created_at: string;
-  recibidoEn: string | null;
-}
-
 const input = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
 export function PortalProveedores({ plantId, canWrite }: { plantId: string; canWrite: boolean }) {
   const [habilitado, setHabilitado] = useState(false);
   const [links, setLinks] = useState<LinkProv[]>([]);
-  const [coas, setCoas] = useState<CoaRecibido[]>([]);
   const [form, setForm] = useState<{ proveedor: string; contacto: string; dias: number } | null>(null);
   const [nuevo, setNuevo] = useState<{ proveedor: string; url: string; vence: string } | null>(null);
   const [aRevocar, setARevocar] = useState<string | null>(null);
@@ -48,7 +36,6 @@ export function PortalProveedores({ plantId, canWrite }: { plantId: string; canW
       .catch(() => ({ error: "No se pudo leer el portal de proveedores" }));
     setHabilitado(r.habilitado === true);
     setLinks(Array.isArray(r.links) ? r.links : []);
-    setCoas(Array.isArray(r.coas) ? r.coas : []);
     if (r.error) setError(r.error);
   }, [plantId]);
 
@@ -219,34 +206,7 @@ export function PortalProveedores({ plantId, canWrite }: { plantId: string; canW
         </ul>
       )}
 
-      {coas.length > 0 && (
-        <div className="mt-5">
-          <h3 className="text-sm font-semibold text-slate-800">COAs recibidos (últimos 60 días)</h3>
-          <ul className="mt-2 divide-y divide-slate-100 text-sm">
-            {coas.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>
-                  {c.proveedor} · {c.producto}
-                  {c.lote ? ` · lote ${c.lote}` : ""}
-                  <span className="block text-xs text-slate-500">
-                    Enviado {formatDateTimeAR(c.created_at)}
-                    {c.fecha_entrega ? ` · entrega prevista ${formatDateAR(c.fecha_entrega)}` : ""}
-                    {c.recibidoEn ? ` · usado en la recepción del ${formatDateTimeAR(c.recibidoEn)}` : " · sin recepción todavía"}
-                  </span>
-                </span>
-                <a
-                  href={`/api/coa-previo/${c.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-slate-700 underline"
-                >
-                  <FileText className="h-3.5 w-3.5" /> Ver certificado
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <p className="mt-4 text-xs text-slate-500">Los COAs que mandan los proveedores aparecen arriba, en COAs recibidos.</p>
     </section>
   );
 }
