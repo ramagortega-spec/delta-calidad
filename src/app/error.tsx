@@ -19,7 +19,7 @@ export default function ErrorPagina({ error, reset }: { error: Error & { digest?
         </div>
         <h1 className="mt-6 text-xl font-semibold text-slate-900">Algo salió mal</h1>
         <p className="mt-2 text-sm text-slate-600">
-          No se perdió nada de lo ya guardado. Probá de nuevo; si sigue pasando, avisá a quien administra Delta en tu planta.
+          No se perdió nada de lo ya guardado. Probá de nuevo; si sigue pasando, avisá a quien administra Grapalia en tu planta.
         </p>
         {error.digest && <p className="mt-3 font-mono text-xs text-slate-400">Código: {error.digest}</p>}
         <div className="mt-6 flex justify-center gap-2">

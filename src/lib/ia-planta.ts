@@ -42,7 +42,7 @@ export function servidorListoParaClaves(): boolean {
 function llave(): Buffer {
   const secreto = envVar("IA_CLAVES_SECRETO");
   if (!secreto || secreto.length < 32) {
-    throw new IaPlantaError("El servidor todavía no está preparado para guardar claves de IA. Avisale a Delta.", 503);
+    throw new IaPlantaError("El servidor todavía no está preparado para guardar claves de IA. Avisale a Grapalia.", 503);
   }
   return Buffer.from(hkdfSync("sha256", secreto, "delta-ia-claves", "aes-256-gcm v1", 32));
 }

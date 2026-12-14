@@ -71,7 +71,7 @@ export function PlantProvider({ children }: { children: React.ReactNode }) {
       const saved = typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
       setSlug(list.find((p) => p.slug === saved)?.slug ?? list[0]?.slug ?? null);
       if (list.length === 0) {
-        setError("Tu usuario todavía no tiene plantas asignadas. Pedile acceso al administrador de Delta.");
+        setError("Tu usuario todavía no tiene plantas asignadas. Pedile acceso al administrador de Grapalia.");
       }
       setLoading(false);
     };

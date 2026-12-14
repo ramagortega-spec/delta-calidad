@@ -1,6 +1,20 @@
-# Delta
+# Grapalia (antes Delta)
 
-Sistema liviano de **calidad alimentaria sin papel + IA** (BPM, POES, control de temperaturas, desvíos/CAPAs y paquete PDF de auditoría) pensado para PyMEs alimentarias y Directores Técnicos (DTs).
+**Ordená todo lo que el papel genera.** Grapalia es un sistema liviano de registros de calidad alimentaria (BPM, POES, control de temperaturas, recepciones, desvíos/CAPAs y carpeta de auditoría verificable) para PyMEs alimentarias y sus Directores Técnicos (DTs). Los procedimientos pueden seguir impresos en planta: Grapalia ordena los registros que se generan alrededor de ellos y le sirve sobre todo a calidad.
+
+El nombre del producto pasó a ser **Grapalia** (decisión de Ramiro, 2026-12-12). La app ya muestra "Grapalia" en pantallas, títulos, correos y términos. El repositorio, las tablas, las variables de entorno, los nombres internos y el dominio de Vercel (`delta-calidad.vercel.app`) siguen diciendo "delta".
+
+## Modelo comercial vigente (decidido el 2026-12-12)
+- **Precio**: USD 45 por planta por mes, para todas las plantas, operarios ilimitados. En Argentina se cobra en pesos por Mercado Pago (ver "Cobro con Mercado Pago").
+- **Sin costo de instalación**: la configuración a distancia está incluida en el abono.
+- **Sin visitas a planta**: el DT configura su planta (puntos de control, operarios, carteles QR) y Ramiro lo acompaña por videollamada. El modelo apunta a ser lo más automatizado posible.
+- **IA opcional**: la app funciona completa sin IA. La lectura de COAs y de planillas por foto con IA solo se activa si la planta carga su propia clave de API, y el uso lo paga la planta (ver "IA opcional con la clave de cada planta").
+
+### Pendiente fuera del código
+- `PRECIO_PLANTA_ARS` en Vercel tiene que pasar al equivalente en pesos de USD 45. Las suscripciones de Mercado Pago ya creadas mantienen su monto.
+- `AVISOS_CORREO_REMITENTE`: si el remitente dice "Delta", cambiarlo (por ejemplo `Grapalia <avisos@dominio>`) cuando haya dominio propio.
+- Plantillas de WhatsApp: el texto de abajo ya dice "Grapalia:" para cuando se creen en Meta. Los nombres por defecto siguen siendo `delta_desvio` y `delta_recordatorio`; si se crean con otro nombre, cargarlo en `WHATSAPP_PLANTILLA_DESVIO` y `WHATSAPP_PLANTILLA_RECORDATORIO`.
+- Dominio propio con el nombre Grapalia (hoy la app vive en `delta-calidad.vercel.app`).
 
 ## Documentación de diseño y negocio
 Toda la documentación de producto, modelo de negocio, alcance del MVP y guiones de validación vive en la bóveda de Obsidian:
@@ -125,11 +139,11 @@ Delta avisa al DT, al dueño o al encargado cuando se abre un desvío (fuera de 
 6. Verificar la empresa en el portafolio cuando haya clientes reales (sin verificar hay límites de números y mensajes).
 7. Crear y esperar la aprobación de estas dos plantillas, categoría **Utility**, idioma **Español (ARG)** (`es_AR`):
    - `delta_desvio`
-     > Delta: hay un desvío nuevo en {{1}}, de severidad {{2}}. Detalle: {{3}}. Podés verlo y gestionarlo en el tablero de Delta.
+     > Grapalia: hay un desvío nuevo en {{1}}, de severidad {{2}}. Detalle: {{3}}. Podés verlo y gestionarlo en el tablero de Grapalia.
 
      Ejemplos para Meta: `Pastas La Demo`, `alta`, `Temperatura fuera de rango en Cámara 1 (9.2 °C)`.
    - `delta_recordatorio`
-     > Delta: en {{1}} todavía falta cargar {{2}}. Los operarios pueden cargarlo desde el QR de cada punto de control.
+     > Grapalia: en {{1}} todavía falta cargar {{2}}. Los operarios pueden cargarlo desde el QR de cada punto de control.
 
      Ejemplos para Meta: `Pastas La Demo`, `Cámara 1 (1 registro) y POES Elaboración (1 registro)`.
 
@@ -168,7 +182,7 @@ En **Carpeta > Link para el inspector**, el DT o el dueño crea un enlace de sol
 - Cuando vence la prueba no se bloquea nada: el panel muestra la franja "Tu prueba gratis terminó" con el enlace al plan.
 
 ### Cobro con Mercado Pago (`/plan`)
-- Precio decidido: **USD 30 por planta por mes**, operarios ilimitados. Mercado Pago cobra en pesos, así que el monto mensual en ARS va en `PRECIO_PLANTA_ARS` y se actualiza a mano. Las suscripciones ya creadas mantienen su monto.
+- Precio vigente: **USD 45 por planta por mes**, operarios ilimitados, sin costo de instalación (decisión de Ramiro, 2026-12-12; antes eran USD 30). Está en `PRECIO_USD` (`src/lib/mercadopago.ts`). Mercado Pago cobra en pesos, así que el monto mensual en ARS va en `PRECIO_PLANTA_ARS` y se actualiza a mano. Las suscripciones ya creadas mantienen su monto.
 - El DT o el dueño toca **Pagar con Mercado Pago**: Delta crea una suscripción mensual (`POST /preapproval`, sin plan asociado, estado `pending`) y lo manda a pagar. El email tiene que ser el de su cuenta de Mercado Pago.
 - `POST /api/mercadopago/webhook` recibe las notificaciones `subscription_preapproval`, verifica la firma (`x-signature`) con `MERCADOPAGO_WEBHOOK_SECRET` y lee el estado de la API. Cada cambio queda en `plan_eventos`. Al volver de Mercado Pago, `/plan` también consulta el estado.
 - Lo que hay que crear (una sola vez):

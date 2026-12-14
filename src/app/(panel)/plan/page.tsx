@@ -90,14 +90,14 @@ export default function PlanPage() {
               </p>
               {acc?.soloLectura && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
-                  Delta está en solo lectura desde el {fecha(acc.graciaHasta!)}: podés ver, exportar y emitir documentos,
+                  Grapalia está en solo lectura desde el {fecha(acc.graciaHasta!)}: podés ver, exportar y emitir documentos,
                   pero no cargar registros. Al contratar el plan se vuelve a cargar enseguida, con todo tu historial.
                 </p>
               )}
               {acc?.enGracia && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
                   La prueba terminó. Podés seguir cargando hasta el {fecha(acc.graciaHasta!)}; si para entonces no
-                  contrataste el plan, Delta queda en solo lectura (vas a poder ver y exportar todo).
+                  contrataste el plan, Grapalia queda en solo lectura (vas a poder ver y exportar todo).
                 </p>
               )}
               {plan.estado === "prueba" && acc && !acc.enGracia && !acc.soloLectura && acc.graciaHasta && (

@@ -81,7 +81,7 @@ export async function POST(req: Request) {
       );
     }
     const { data: plant } = await db.from("plants").select("name").eq("id", plantId).single();
-    const params = [plant?.name ?? "la planta", "baja", "Mensaje de prueba de los avisos de Delta"];
+    const params = [plant?.name ?? "la planta", "baja", "Mensaje de prueba de los avisos de Grapalia"];
     const fallas: string[] = [];
     const enviados: string[] = [];
     for (const { canal, destino } of destinos) {

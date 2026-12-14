@@ -12,7 +12,7 @@ export function Marca({ bajada, href = "/", grande = false }: { bajada?: string;
         <ShieldCheck className={grande ? "h-6 w-6" : "h-5 w-5"} />
       </span>
       <span>
-        <span className={`block font-semibold text-slate-900 ${grande ? "text-xl" : "text-lg"}`}>Delta</span>
+        <span className={`block font-semibold text-slate-900 ${grande ? "text-xl" : "text-lg"}`}>Grapalia</span>
         {bajada && <span className="block text-xs text-slate-500">{bajada}</span>}
       </span>
     </span>

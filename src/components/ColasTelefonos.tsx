@@ -69,7 +69,7 @@ export function ColasTelefonos({ plantId }: { plantId: string }) {
         ))}
       </ul>
       <p className="mt-2 text-xs text-slate-600">
-        Para subirlos, el operario abre cualquier cartel de Delta en ese teléfono con señal. Los registros con más de 72
+        Para subirlos, el operario abre cualquier cartel de Grapalia en ese teléfono con señal. Los registros con más de 72
         horas en el teléfono ya no se aceptan.
       </p>
     </section>

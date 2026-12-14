@@ -70,7 +70,7 @@ export async function POST(req: Request) {
         throw new IaPlantaError("Eso no parece una clave de API de Anthropic: empieza con sk-ant- y no lleva espacios.");
       }
       if (!servidorListoParaClaves()) {
-        throw new IaPlantaError("El servidor todavía no está preparado para guardar claves de IA. Avisale a Delta.", 503);
+        throw new IaPlantaError("El servidor todavía no está preparado para guardar claves de IA. Avisale a Grapalia.", 503);
       }
       await comprobarClave(clave);
       const fila = {
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
       if (error) {
         const sinTabla = error.code === "42P01" || error.code === "PGRST205";
         throw new IaPlantaError(
-          sinTabla ? "Falta preparar la base para la IA de la planta. Avisale a Delta." : "No se pudo guardar la clave.",
+          sinTabla ? "Falta preparar la base para la IA de la planta. Avisale a Grapalia." : "No se pudo guardar la clave.",
           sinTabla ? 503 : 500
         );
       }

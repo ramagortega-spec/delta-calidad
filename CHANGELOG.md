@@ -2,6 +2,12 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-13 (nombre Grapalia y precio USD 45)
+- **[Claude]** Pedido de Ramiro ("Corregí esos restos"):
+  - El nombre visible pasa de "Delta" a "Grapalia" en pantallas, títulos, manifiesto, términos, privacidad, correos de avisos y de comentarios, y la descripción de la suscripción de Mercado Pago. No cambian el repositorio, las tablas, las variables de entorno ni los nombres internos.
+  - `PRECIO_USD` pasa de 30 a 45. `/inicio` y `/registro` dejan de hablar de instalación sin cargo para las primeras plantas: la configuración a distancia va incluida, sin costo de instalación.
+  - README con el nombre Grapalia, el modelo comercial vigente y lo que falta fuera del código (`PRECIO_PLANTA_ARS`, remitente de correo, plantillas de WhatsApp, dominio).
+
 ## 2026-12-13 (POE con versión y QR de vigencia)
 - **[Claude]** Segunda función del plan para la primera planta (pedido de Ramiro: "Programalas"):
   - Nueva pantalla **POE** (`/poe`): publicar un POE (PDF o foto) con código, título y fecha desde la que rige; nueva versión con qué cambió (la anterior deja de regir sola); baja con motivo; historial con archivo y SHA-256 de cada versión.

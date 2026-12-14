@@ -93,7 +93,7 @@ export default function QrPostersPage() {
         );
         if (!cancelled) setItems(enriched);
       } catch (err) {
-        console.error("[Delta /qr]", err);
+        console.error("[Grapalia /qr]", err);
         if (!cancelled) {
           setItems([]);
           setTokenError(err instanceof Error ? err.message : "Error generando los QR.");
@@ -148,7 +148,7 @@ export default function QrPostersPage() {
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
                   <ShieldCheck className="h-4 w-4" />
-                  Delta · Control de Calidad BPM
+                  Grapalia · Control de Calidad BPM
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{plant?.name}</p>
 

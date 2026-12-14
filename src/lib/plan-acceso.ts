@@ -10,7 +10,7 @@ export const DIAS_GRACIA = 7;
 const DIA_MS = 86_400_000;
 
 export const MENSAJE_SOLO_LECTURA =
-  "La prueba gratis de esta planta terminó y Delta quedó en solo lectura: podés ver y exportar todo, pero no cargar ni cambiar registros. Para seguir cargando, contratá el plan en Plan.";
+  "La prueba gratis de esta planta terminó y Grapalia quedó en solo lectura: podés ver y exportar todo, pero no cargar ni cambiar registros. Para seguir cargando, contratá el plan en Plan.";
 export const MENSAJE_SOLO_LECTURA_OPERARIO =
   "Esta planta no puede cargar registros por ahora. Avisale al encargado de calidad.";
 
