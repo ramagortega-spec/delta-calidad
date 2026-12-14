@@ -2,6 +2,21 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (planillas por tipo de registro y termómetros Shelly)
+- **[Claude]** Mejoras aprobadas por Ramiro sobre la integración con planillas y los sensores:
+  - `/api/planilla/[token]?tipo=` trae una sola parte: `temperaturas` (fecha ISO, hora, punto, temperatura, mínimo y máximo como números, origen y si se corrigió), `resumen` (un renglón por día y punto: registros, fuera de rango o no conformes, temp. mínima, máxima y promedio), `poes`, `recepciones`, `bpm`, `capas` y `bitacora`. Sin `tipo`, igual que antes.
+  - Ajustes > Planillas en vivo: fórmula por pestaña `=IMPORTDATA(enlace?tipo=...; ","; "en_US")` (el "en_US" hace que una planilla en español lea números y fechas para graficar) y, si se define `NEXT_PUBLIC_PLANILLA_MODELO_URL`, un enlace para copiar la planilla modelo.
+  - `GET /api/sensores/shelly?t=<token>&temp=<°C>`: ingreso para Shelly H&T (Gen1 "Report sensor values" y webhooks de Gen2/Gen3 con `${ev.tC}`), que solo saben llamar a una URL. Usa el mismo token, límites, desvío automático y bandera `SENSORES_HABILITADOS` que `/api/sensores/lecturas`. Ajustes > Sensores muestra la dirección para pegar en el Shelly.
+  - Sin migración.
+
+## 2026-12-14 (corrección del operario dentro de 15 minutos)
+- **[Claude]** Pedido de Ramiro: un tiempo corto para corregir errores humanos sin permitir falsificar registros.
+  - En la pantalla "Registro guardado" del QR aparece "¿Te equivocaste? Corregir" con cuenta regresiva de 15 minutos (`VENTANA_CORRECCION_MIN`, `src/lib/correccion-operario.ts`). Pide el PIN de nuevo.
+  - `/api/registros/corregir` valida QR y PIN, que el registro sea del mismo operario y punto de control y que no hayan pasado los 15 minutos (hora del servidor), con un máximo de 3 correcciones. No edita nada: temperaturas y POES se corrigen con una enmienda que apunta al original, recepciones con una corrección (antes → después) y recepciones o registros BPM se pueden anular para cargarlos de nuevo. El motivo queda con el prefijo "Corrección del operario". Si la corrección deja una temperatura fuera de rango, se abre el desvío.
+  - `/api/registros` devuelve el id del registro guardado y hasta cuándo se puede corregir.
+  - Textos de /inicio y Términos actualizados. Sin migración.
+  - Barra lateral: el nombre de la empresa se ve completo, en varias líneas si hace falta.
+
 ## 2026-12-14 (feedback de Ramiro: marca, menú lateral, COAs por mail, HACCP y autoinspección)
 - **[Claude]** Cambios pedidos por Ramiro después de probar producción:
   - **Marca**: el logo elegido el 12/12 (la palabra "grapalia" con una grapa como punto de la i y el ícono de la g con la grapa, `src/components/Logo.tsx`, `src/app/icon.svg`, `public/grapalia-*.svg`), tipografía Instrument Sans en toda la app (`next/font`, servida desde el propio sitio) y el verde #047857 de la web como tono principal.

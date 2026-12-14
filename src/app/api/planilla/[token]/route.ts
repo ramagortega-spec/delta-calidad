@@ -1,10 +1,12 @@
 // Enlace privado para planillas: devuelve el CSV de la planta (mismas columnas que Auditoría)
 // para Google Sheets (=IMPORTDATA) o Excel (Datos > Desde la web). Sin login: lo valida el token.
 // Token desconocido, renovado o desactivado → 404. Más de MAX_PEDIDOS_POR_HORA por planta → 429.
-// ?dias=N elige el período (por defecto 90, máximo 365). El token puede terminar en ".csv".
+// ?dias=N elige el período (por defecto 90, máximo 365). ?tipo= trae una sola parte (temperaturas,
+// resumen, poes, recepciones, bpm, capas, bitacora) para armar una pestaña por tipo. El token puede
+// terminar en ".csv".
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { aCsv } from "@/lib/csv";
-import { diasPedidos, filasPlanilla, MAX_PEDIDOS_POR_HORA, usarEnlace, type UsoEnlace } from "@/lib/enlace-planilla";
+import { diasPedidos, filasPlanilla, tipoPedido, TIPOS_PLANILLA, MAX_PEDIDOS_POR_HORA, usarEnlace, type UsoEnlace } from "@/lib/enlace-planilla";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,6 +23,9 @@ const texto = (cuerpo: string, status: number) =>
 
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token: crudo } = await params;
+  const busqueda = new URL(req.url).searchParams;
+  const tipo = tipoPedido(busqueda.get("tipo"));
+  if (!tipo) return texto(`tipo desconocido. Usá uno de: ${TIPOS_PLANILLA.join(", ")}.`, 400);
   const token = crudo.replace(/\.csv$/i, "");
   const db = getSupabaseAdmin();
 
@@ -39,14 +44,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   }
 
   try {
-    const filas = await filasPlanilla(db, uso.plantId, diasPedidos(new URL(req.url).searchParams.get("dias")));
+    const filas = await filasPlanilla(db, uso.plantId, diasPedidos(busqueda.get("dias")), tipo);
     // Con "," siempre. BOM UTF-8 para Excel/Power Query (sin él puede leer mal los acentos), salvo para
     // Google Sheets, que no lo necesita y lo dejaría pegado al primer encabezado.
     const deGoogle = /GoogleDocs|apps-spreadsheets/i.test(req.headers.get("user-agent") ?? "");
     return new Response(aCsv(filas, { separador: ",", bom: !deGoogle }), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'inline; filename="delta-registros.csv"',
+        "Content-Disposition": `inline; filename="grapalia-${tipo === "todo" ? "registros" : tipo}.csv"`,
         ...SIN_CACHE,
       },
     });

@@ -10,6 +10,7 @@ import {
   faltaTablaCorrecciones,
   recepcionVigente,
   traerCorrecciones,
+  valorRecepcion,
   type CampoCorregido,
   type FuenteCorreccion,
 } from "@/lib/correcciones";
@@ -29,35 +30,6 @@ interface Body {
 const clean = (s: unknown, max = 500) => (typeof s === "string" ? s.trim().slice(0, max) : "");
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Normaliza el valor nuevo de un campo de recepción; lanza un error con el mensaje para el DT. */
-function valorRecepcion(campo: string, v: unknown): string | number | boolean | null {
-  switch (campo) {
-    case "lot":
-    case "quantity":
-    case "rejection_reason":
-      return clean(v, 200) || null;
-    case "expiry_date": {
-      const s = clean(v, 10);
-      if (!s) return null;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
-        throw new Error("Fecha de vencimiento inválida.");
-      }
-      return s;
-    }
-    case "recorded_temp": {
-      if (v === null || v === "" || v === undefined) return null;
-      const n = Number(String(v).replace(",", "."));
-      if (!Number.isFinite(n) || n < -60 || n > 150) throw new Error("Ingresá una temperatura válida.");
-      return n;
-    }
-    case "accepted":
-      if (typeof v !== "boolean") throw new Error("Elegí si la recepción se acepta o se rechaza.");
-      return v;
-    default:
-      throw new Error("Campo no corregible.");
-  }
-}
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Body | null;

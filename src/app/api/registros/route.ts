@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { origenPin } from "@/lib/pin";
 import { autenticar, CargaError, COA_MAX_BYTES, guardarLectura, type ArchivoCoa, type Lectura } from "@/lib/registros";
+import { VENTANA_CORRECCION_MIN } from "@/lib/correccion-operario";
 
 interface Body extends Lectura {
   plantSlug?: string;
@@ -58,11 +59,15 @@ export async function POST(req: Request) {
       throw new CargaError("Solo el POES lleva foto de evidencia.");
     }
     const r = await guardarLectura(db, ctx, body, { origin: "qr" }, coa, evidencia);
+    const ahora = Date.now();
     return NextResponse.json({
       ok: true,
       duplicado: r.duplicado === true,
       operatorName: ctx.operatorName,
-      recordedAt: new Date().toISOString(),
+      recordedAt: new Date(ahora).toISOString(),
+      // Para el botón "Corregir": el operario puede corregir su registro hasta esta hora.
+      registro: r.registro ?? null,
+      corregibleHasta: r.registro ? new Date(ahora + VENTANA_CORRECCION_MIN * 60_000).toISOString() : null,
     });
   } catch (e) {
     if (e instanceof CargaError) return NextResponse.json({ error: e.message }, { status: e.status });
