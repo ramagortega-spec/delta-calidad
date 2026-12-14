@@ -16,6 +16,19 @@ interface Estado {
   url?: string;
 }
 
+// Una pestaña por tipo. "en_US" hace que Sheets lea los números con punto y las fechas ISO como
+// números y fechas aunque la planilla esté en español (así se pueden graficar).
+const PESTANAS: { tipo: string; nombre: string; que: string }[] = [
+  { tipo: "resumen", nombre: "Resumen diario", que: "un renglón por día y punto: registros, cuántos mal y temp. mín/máx/promedio" },
+  { tipo: "temperaturas", nombre: "Temperaturas", que: "fecha, hora, punto, temperatura y rango en columnas separadas" },
+  { tipo: "poes", nombre: "POES", que: "limpieza y desinfección" },
+  { tipo: "recepciones", nombre: "Recepciones", que: "mercadería recibida, COA y rechazos" },
+  { tipo: "bpm", nombre: "BPM", que: "los demás registros BPM (plagas, capacitaciones, etc.)" },
+  { tipo: "capas", nombre: "Desvíos y CAPA", que: "desvíos y acciones correctivas" },
+  { tipo: "bitacora", nombre: "Bitácora DT", que: "visitas y tareas del DT" },
+];
+const formulaTipo = (enlace: string, tipo: string) => `=IMPORTDATA("${enlace}?tipo=${tipo}"; ","; "en_US")`;
+
 const boton = "rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60";
 
 export function EnlacePlanillas({ plantId }: { plantId: string }) {
@@ -170,8 +183,50 @@ export function EnlacePlanillas({ plantId }: { plantId: string }) {
             consulta &gt; Propiedades y marcá &quot;Actualizar cada&quot; con los minutos que quieras (por ejemplo 5) y
             &quot;Actualizar al abrir el archivo&quot;.
           </p>
+          <div>
+            <p className="font-semibold">Una pestaña por tipo de registro (recomendado para gráficos):</p>
+            <p className="text-xs text-slate-500">
+              Agregá <span className="font-mono">?tipo=</span> al enlace. En cada pestaña nueva, en A1, pegá su fórmula. Si tu
+              planilla está en inglés, cambiá los <span className="font-mono">;</span> por <span className="font-mono">,</span>.
+            </p>
+            <ul className="mt-1 space-y-1">
+              {PESTANAS.map((p) => (
+                <li key={p.tipo} className="flex flex-wrap items-center gap-x-2">
+                  <span className="font-medium">{p.nombre}</span>
+                  <span className="text-xs text-slate-500">({p.que})</span>
+                  {url && (
+                    <button
+                      type="button"
+                      onClick={() => copiar(formulaTipo(url, p.tipo), p.tipo)}
+                      className="text-xs font-semibold text-emerald-700 underline"
+                    >
+                      {copiado === p.tipo ? "Copiada" : "Copiar fórmula"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {!url && (
+              <p className="mt-1 font-mono text-xs text-slate-500">=IMPORTDATA(&quot;enlace?tipo=temperaturas&quot;; &quot;,&quot;; &quot;en_US&quot;)</p>
+            )}
+            {process.env.NEXT_PUBLIC_PLANILLA_MODELO_URL && (
+              <p className="mt-2">
+                ¿Preferís no armarla?{" "}
+                <a href={process.env.NEXT_PUBLIC_PLANILLA_MODELO_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 underline">
+                  Hacé una copia de la planilla modelo
+                </a>{" "}
+                (ya trae las pestañas y los gráficos) y pegá el enlace en la pestaña Config.
+              </p>
+            )}
+          </div>
+          <p>
+            <span className="font-semibold">Excel por tipo:</span> repetí Datos &gt; Desde la web con el enlace de cada
+            tipo (por ejemplo terminado en <span className="font-mono text-xs">?tipo=temperaturas</span>); cada consulta
+            queda en su propia hoja.
+          </p>
           <p className="text-xs text-slate-500">
-            Para otro período, agregá <span className="font-mono">?dias=30</span> al final del enlace (máximo 365). Cada
+            Para otro período, agregá <span className="font-mono">dias=30</span> (máximo 365): <span className="font-mono">?dias=30</span> o, con tipo,{" "}
+            <span className="font-mono">?tipo=temperaturas&amp;dias=30</span>. Cada
             planta puede leer el enlace hasta 120 veces por hora.
           </p>
         </div>

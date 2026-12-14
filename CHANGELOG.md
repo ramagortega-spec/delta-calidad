@@ -2,6 +2,13 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (planillas por tipo de registro y termómetros Shelly)
+- **[Claude]** Mejoras aprobadas por Ramiro sobre la integración con planillas y los sensores:
+  - `/api/planilla/[token]?tipo=` trae una sola parte: `temperaturas` (fecha ISO, hora, punto, temperatura, mínimo y máximo como números, origen y si se corrigió), `resumen` (un renglón por día y punto: registros, fuera de rango o no conformes, temp. mínima, máxima y promedio), `poes`, `recepciones`, `bpm`, `capas` y `bitacora`. Sin `tipo`, igual que antes.
+  - Ajustes > Planillas en vivo: fórmula por pestaña `=IMPORTDATA(enlace?tipo=...; ","; "en_US")` (el "en_US" hace que una planilla en español lea números y fechas para graficar) y, si se define `NEXT_PUBLIC_PLANILLA_MODELO_URL`, un enlace para copiar la planilla modelo.
+  - `GET /api/sensores/shelly?t=<token>&temp=<°C>`: ingreso para Shelly H&T (Gen1 "Report sensor values" y webhooks de Gen2/Gen3 con `${ev.tC}`), que solo saben llamar a una URL. Usa el mismo token, límites, desvío automático y bandera `SENSORES_HABILITADOS` que `/api/sensores/lecturas`. Ajustes > Sensores muestra la dirección para pegar en el Shelly.
+  - Sin migración.
+
 ## 2026-12-14 (corrección del operario dentro de 15 minutos)
 - **[Claude]** Pedido de Ramiro: un tiempo corto para corregir errores humanos sin permitir falsificar registros.
   - En la pantalla "Registro guardado" del QR aparece "¿Te equivocaste? Corregir" con cuenta regresiva de 15 minutos (`VENTANA_CORRECCION_MIN`, `src/lib/correccion-operario.ts`). Pide el PIN de nuevo.

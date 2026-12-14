@@ -82,6 +82,10 @@ export function Sensores({ plantId, canWrite, puntos }: { plantId: string; canWr
   const ejemplo = (n: { token: string; url: string }) =>
     `curl -X POST ${n.url} \\\n  -H "Authorization: Bearer ${n.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"temperatura": 3.8}'`;
 
+  // Los Shelly H&T solo saben llamar a una URL: el token va en ella.
+  const urlShelly = (n: { token: string; url: string }) =>
+    `${n.url.replace(/\/lecturas$/, "/shelly")}?t=${n.token}`;
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -113,6 +117,35 @@ export function Sensores({ plantId, canWrite, puntos }: { plantId: string; canWr
           <p className="font-semibold">Clave del sensor {nuevo.nombre}</p>
           <p className="mt-1">Cargala en el equipo ahora: por seguridad no se vuelve a mostrar. Así se manda una lectura:</p>
           <pre className="mt-2 overflow-x-auto rounded bg-white p-2 text-xs">{ejemplo(nuevo)}</pre>
+          <div className="mt-3 rounded bg-white p-2 text-xs text-slate-700">
+            <p className="font-semibold text-emerald-900">Si es un Shelly H&amp;T</p>
+            <p className="mt-1">
+              Dejá el equipo en °C. En la app de Shelly o en su página (la IP del equipo), según el modelo:
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              <li>
+                <span className="font-semibold">Shelly H&amp;T (1.ª generación):</span> Acciones &gt; &quot;Report sensor
+                values&quot;, activalo y pegá:
+                <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-1">{urlShelly(nuevo)}</pre>
+              </li>
+              <li>
+                <span className="font-semibold">H&amp;T Gen3 o Plus H&amp;T:</span> Acciones (Webhooks) &gt; nueva, evento
+                &quot;Temperatura cambió&quot;, y en la URL pegá:
+                <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-1">{`${urlShelly(nuevo)}&temp=\${ev.tC}`}</pre>
+              </li>
+            </ul>
+            <p className="mt-1 text-slate-500">
+              Mandan una lectura cuando cambia la temperatura o cada tantas horas (para ahorrar pila). Si ves que tarda,
+              bajá el umbral de cambio a 0,5 °C en la configuración del equipo.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigator.clipboard?.writeText(urlShelly(nuevo))}
+              className="mt-1 inline-flex items-center gap-1 font-semibold underline"
+            >
+              <Copy className="h-3.5 w-3.5" /> Copiar dirección para Shelly
+            </button>
+          </div>
           <div className="mt-2 flex gap-3">
             <button
               type="button"
