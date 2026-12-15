@@ -51,7 +51,7 @@ function Contador({ n }: { n: number }) {
   if (!n) return null;
   return (
     <span
-      className="ml-1 inline-flex items-center gap-0.5 rounded bg-violet-50 px-1 text-[11px] font-semibold text-violet-700"
+      className="ml-1 inline-flex items-center gap-0.5 rounded bg-sky-50 px-1 text-[11px] font-semibold text-sky-700"
       title="Veces que este ítem no cumplió o cumplió parcialmente en las autoinspecciones anteriores"
     >
       <Repeat className="h-3 w-3" aria-hidden="true" /> {n} {n === 1 ? "vez antes" : "veces antes"}
@@ -226,9 +226,9 @@ function Recurrentes({ veces, total }: { veces: Record<string, number>; total: n
   const lista = ITEMS.filter((i) => (veces[i.id] ?? 0) >= 2).sort((a, b) => veces[b.id] - veces[a.id]).slice(0, 8);
   if (lista.length === 0) return null;
   return (
-    <section className="rounded-xl border border-violet-200 bg-white p-5">
+    <section className="rounded-xl border border-sky-200 bg-white p-5">
       <h2 className="mb-1 flex items-center gap-2 font-semibold text-slate-900">
-        <Repeat className="h-4 w-4 text-violet-600" /> Lo que se repite
+        <Repeat className="h-4 w-4 text-sky-600" /> Lo que se repite
       </h2>
       <p className="mb-2 text-xs text-slate-500">Ítems que no cumplieron o cumplieron parcialmente más de una vez en las últimas {total} autoinspecciones.</p>
       <ul className="space-y-1 text-sm">
@@ -237,7 +237,7 @@ function Recurrentes({ veces, total }: { veces: Record<string, number>; total: n
             <span className="text-slate-700">
               <span className="text-slate-500">{i.seccion}:</span> {i.texto}
             </span>
-            <span className="whitespace-nowrap font-semibold text-violet-700">{veces[i.id]} veces</span>
+            <span className="whitespace-nowrap font-semibold text-sky-700">{veces[i.id]} veces</span>
           </li>
         ))}
       </ul>
@@ -523,7 +523,7 @@ function Formulario({
             </label>
             {abrirCapa && (
               <div className="flex gap-3 text-xs">
-                <button type="button" onClick={soloRepetidos} className="font-semibold text-violet-700 hover:underline">
+                <button type="button" onClick={soloRepetidos} className="font-semibold text-sky-700 hover:underline">
                   Solo lo que se repite ({config.repeticionesCapa}.ª vez o más)
                 </button>
                 <button type="button" onClick={() => setEleccionCapa(Object.fromEntries(res.fallas.map((f) => [f.id, true])))} className="font-semibold text-emerald-700 hover:underline">
@@ -546,7 +546,7 @@ function Formulario({
                     <span>
                       <span className={f.r === "no_cumple" ? "font-semibold text-red-700" : "font-semibold text-amber-700"}>{RESPUESTA_LABEL[f.r]}</span>
                       {f.critico && f.r === "no_cumple" ? " · Crítico" : ""} · {f.texto}
-                      {(veces[f.id] ?? 0) > 0 && <span className="text-violet-700"> · {(veces[f.id] ?? 0) + 1}.ª vez</span>}
+                      {(veces[f.id] ?? 0) > 0 && <span className="text-sky-700"> · {(veces[f.id] ?? 0) + 1}.ª vez</span>}
                     </span>
                   </label>
                 </li>

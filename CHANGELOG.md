@@ -2,6 +2,16 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (sistema visual de la skill "taste" en el panel)
+- **[Claude]** Pedido de Ramiro: llevar al panel el sistema visual de la nueva página de inicio, sin cambiar funciones ni datos.
+  - `src/app/layout.tsx`: Instrument Sans pasa a fuente variable (peso y ancho), y DM Mono se usa en `font-mono` (PIN, lotes, códigos, hashes).
+  - `src/app/globals.css`:
+    - Títulos en peso 500, ancho 96% e interletra cerrada; semibold baja a 560 y bold a 600, nunca 700.
+    - Radios suaves (8, 12 y 20 px) y sombras casi planas.
+    - Cifras tabulares en tablas, foco verde visible con teclado y micro-interacciones en botones y enlaces (paso al pasar el mouse, presión al tocar). Se apagan con "reducir movimiento".
+  - Barra lateral: el ítem activo va en tinta sobre gris claro, porque el verde queda solo para las acciones. El violeta sale del sistema: la etiqueta SENSOR de Auditoría y "Lo que se repite" de Autoinspección pasan a celeste.
+  - Revisado en local con sesión: Tablero, Pendientes, Carpeta de auditoría, Autoinspección y Ajustes a 1440 px, y el Tablero en el celular. Sin migración.
+
 ## 2026-12-14 (nueva página de inicio con la skill "taste")
 - **[Claude]** Pedido de Ramiro: rediseñar la página pública de inicio con la skill design-taste-frontend (tasteskill 2.5.1, instalada en `~/.claude/skills/design-taste-frontend`).
   - `/inicio` ahora es HTML estático armado con el kit de la skill: `public/landing/index.html`, `public/landing/inicio.css` y `public/landing/assets/` (copia sin cambios del kit). Así su CSS no se mezcla con el Tailwind del panel.
