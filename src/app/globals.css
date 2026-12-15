@@ -1,26 +1,133 @@
 @import "tailwindcss";
 
-/* Marca: Instrument Sans (class="font-marca") y el verde de Grapalia (#047857, contraste AA)
-   como tono principal; el resto de la paleta esmeralda de Tailwind queda igual. */
+/* Sistema visual de Grapalia, el mismo de la página de inicio (skill "taste", public/landing):
+   Instrument Sans variable con DM Mono, tinta #0f172a sobre blanco y gris claro, el verde del logo
+   (#047857, contraste AA) como única acción, radios suaves, líneas finas en vez de sombras,
+   títulos en peso 500 con interletra cerrada y nunca peso 700. */
 @theme inline {
   --font-marca: var(--fuente-marca), system-ui, sans-serif;
   --font-sans: var(--fuente-marca), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--fuente-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 @theme {
   --color-emerald-600: #047857;
   --color-emerald-700: #065f46;
+
+  /* Pesos: semibold y bold bajan un escalón (el sistema no usa 700). */
+  --font-weight-semibold: 560;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+
+  /* Radios "soft": 8 para controles, 12 para tarjetas, 20 para los bloques grandes. */
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 20px;
+
+  /* Sombras casi planas: el borde fino hace el trabajo. */
+  --shadow-xs: 0 1px 1px rgb(15 23 42 / 0.03);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.04), 0 0 0 1px rgb(15 23 42 / 0.02);
+  --shadow-md: 0 8px 24px -12px rgb(15 23 42 / 0.18);
+  --shadow-lg: 0 18px 40px -18px rgb(15 23 42 / 0.25);
+  --shadow-xl: 0 30px 70px -30px rgb(15 23 42 / 0.35);
+
+  --ease-sistema: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
   body {
     background-color: #f8fafc;
     color: #0f172a;
     font-family: var(--fuente-marca), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
-  h1,
-  h2 {
-    letter-spacing: -0.01em;
+  /* Números que se comparan en columnas (temperaturas, horas, cantidades) alinean sus cifras. */
+  table,
+  time,
+  input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: #d1fae5;
+    color: #064e3b;
+  }
+}
+
+/* Fuera de las capas a propósito: estas reglas ganan sobre las utilidades de Tailwind, así cada
+   pantalla toma el sistema sin reescribir sus clases. */
+
+/* Títulos: peso 500, ancho 96% e interletra cerrada, como los de la página de inicio. */
+h1,
+h2 {
+  font-weight: 500;
+  font-stretch: 96%;
+  text-wrap: balance;
+}
+h1 {
+  letter-spacing: -0.028em;
+}
+h2 {
+  letter-spacing: -0.02em;
+}
+h3 {
+  letter-spacing: -0.01em;
+}
+
+/* Foco visible y consistente en todo el panel (teclado). */
+:focus-visible {
+  outline: 2px solid #047857;
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
+  border-color: #047857;
+}
+
+/* Micro-interacciones: botones y enlaces responden al puntero (paso al pasar, presión al tocar). */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea,
+summary {
+  transition-property: background-color, color, border-color, text-decoration-color, box-shadow, transform, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-sistema);
+}
+:is(button, [role="button"]):not(:disabled):active,
+a[class*="bg-"]:active,
+a[class*="border"]:active {
+  transform: translateY(1px) scale(0.985);
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Los enlaces de texto subrayan con la línea del sistema. */
+a.underline,
+a[class*="hover:underline"] {
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+  :is(button, [role="button"], a):active {
+    transform: none;
   }
 }
 
@@ -52,7 +159,7 @@
   .legal h2 {
     margin-top: 2rem;
     font-size: 1.125rem;
-    font-weight: 600;
+    font-weight: 500;
     color: #0f172a;
   }
   .legal ul {

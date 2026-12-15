@@ -92,7 +92,7 @@ const TODOS: Enlace[] = [...GRUPOS.flatMap((g) => g.links), { href: "/configurac
 
 function claseEnlace(activo: boolean) {
   return `flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-    activo ? "bg-emerald-50 text-emerald-800" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+    activo ? "bg-slate-100 text-slate-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
   }`;
 }
 
@@ -154,7 +154,7 @@ export function Navbar() {
       <nav aria-label="Secciones del panel" className="flex-1 space-y-4 overflow-y-auto px-3 py-2">
         {GRUPOS.map((g) => (
           <div key={g.titulo}>
-            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.titulo}</p>
+            <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">{g.titulo}</p>
             <ul className="space-y-0.5">
               {g.links.map(({ href, label, icon: Icon }) => {
                 const activo = pathname === href;
