@@ -1,0 +1,82 @@
+/* Página de inicio de Grapalia: CSS de página (solo lo que va dentro de un visual y lo que el kit no trae).
+   El sistema (grilla, tipos, botones, secciones) vive en assets/; no se redefine acá. */
+
+/* Logo propio en la barra y el pie */
+.nav__logo .logo-grapalia { height: 26px; width: auto; color: var(--ink); }
+
+/* Hero: el marco del tablero. Fondo pintado cuando no hay WebGL: niebla sobre arena. */
+.hero__window { background:
+  radial-gradient(120% 60% at 70% 118%, #b89a74 0 40%, transparent 41%),
+  radial-gradient(90% 50% at 10% 108%, #c2ab8a 0 42%, transparent 43%),
+  linear-gradient(#a3b0b6, #c3c8c4 70%, #d8cfc0); }
+
+/* La ventana del tablero (de layout/demo.css, en claro) */
+.d-win { background: #fff; color: #16181a; border-radius: 12px; overflow: hidden; font: 400 14px/1.4 var(--font-text);
+         box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 24px 60px -28px rgb(0 0 0 / .45); text-align: left; }
+.d-win__bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-bottom: 1px solid rgb(0 0 0 / .07); font-size: 13px; color: #5d6268; }
+.d-win__bar b { color: #16181a; font-weight: 500; } .d-win__bar .sp { flex: 1; }
+.d-win__dots { display: flex; gap: 6px; } .d-win__dots i { width: 10px; height: 10px; border-radius: 50%; background: #dcdfe2; }
+.d-win__body { display: grid; grid-template-columns: 300px 1fr; min-height: 420px; }
+.inbox { border-right: 1px solid rgb(0 0 0 / .07); padding: 10px; display: grid; align-content: start; gap: 2px; }
+.inbox .q { height: 34px; margin-bottom: 6px; border-radius: 9px; background: rgb(0 0 0 / .04); display: flex; align-items: center; padding: 0 10px; color: #5d6268; font-size: 13px; }
+.inbox .t { display: grid; grid-template-columns: 14px 1fr auto; gap: 1px 10px; padding: 9px 8px; border-radius: 9px; font-size: 13px; align-items: center; }
+.inbox .t.is-on { background: #ecf6f1; }
+.inbox .t .st { grid-row: 1 / span 2; align-self: start; margin-top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #9fb8ab; }
+.inbox .t .st--out { background: #b42318; }
+.inbox .t .st--due { background: #c58a1d; }
+.inbox .t b { font-weight: 500; color: #16181a; } .inbox .t time { color: #6b7076; font-size: 13px; }
+.inbox .t span { grid-column: 2 / -1; color: #5d6268; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.convo { display: grid; min-width: 0; align-content: start; }
+.d-chat { display: grid; gap: 8px; align-content: start; padding: 14px 18px; font-size: 14px; }
+.d-msg { max-width: 86%; padding: 10px 14px; border-radius: 16px; line-height: 1.45; }
+.d-msg--me { justify-self: end; background: #f1f3f2; color: #121314; border-bottom-right-radius: 6px; }
+.d-msg--bot { background: #ecf6f1; color: #0f2a1f; border-bottom-left-radius: 6px; }
+.d-msg small { display: block; margin-top: 4px; font-size: 13px; color: #5d6268; }
+.d-msg--bot small { display: inline; margin: 0 0 0 8px; white-space: nowrap; }
+.d-tool { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5d6268; }
+.d-tool::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #b42318; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.acts span { height: 30px; padding: 0 12px; border-radius: 99px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; background: #0f172a; color: #fff; }
+.acts span + span { background: rgb(0 0 0 / .06); color: #16181a; }
+@media (min-width: 1024px) and (max-width: 1279px) { .d-win__body { grid-template-columns: 250px 1fr; } }
+@media (max-width: 1023px) { .d-win__body { grid-template-columns: 1fr; } .inbox { display: none; } }
+@media (max-width: 639px) {
+  .d-win__bar .sp ~ span { display: none; }
+  .d-chat { font-size: 13px; padding: 12px 14px; }
+  .d-msg--bot small, .d-tool { display: none; }
+}
+
+/* Funciones: una altura de panel para las cuatro tarjetas */
+#carga .panel { --p-h: 300px; }
+#carga .dg { position: absolute; inset: 0; }
+@media (max-width: 639px) { #carga .panel { --p-h: 156px; } }
+
+/* Columnas de texto de las divisiones y su lista de datos */
+.split-text { display: grid; gap: var(--s-5); align-content: start; }
+.split-facts { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+.split-facts li { font-size: var(--t-body); line-height: 1.6; }
+
+/* Precio: los tres pasos como filas y la tarjeta del plan */
+.pasos { margin: 0; padding: 0; list-style: none; }
+.pasos li { display: grid; gap: var(--s-1); padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
+.pasos li p { margin: 0; }
+.plan__price { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; }
+.plan__list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+.plan__list li { padding-left: 24px; position: relative; }
+.plan__list li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 10px; height: 6px; border-left: 2px solid var(--action); border-bottom: 2px solid var(--action); transform: rotate(-45deg); }
+
+/* La bajada del hero en la tinta (texto de lectura, 7:1) */
+.hero--centred .hero__lead { color: var(--ink); }
+
+/* Teléfonos angostos: el botón de la barra se repite en la portada; a 420px o menos queda solo "Ingresar",
+   y la acción grande del cierre puede partir su texto en dos líneas */
+@media (max-width: 420px) {
+  .nav__actions .btn { display: none; }
+  .closing .btn--xl { white-space: normal; height: auto; min-height: 56px; max-width: 100%; text-align: center; }
+  .closing h2 { overflow-wrap: anywhere; }
+}
+
+/* Preguntas: el panel de descargas bajo la bajada */
+.faq__panel { --p-h: 280px; }
+@media (max-width: 639px) { .faq__panel { --p-h: 220px; } }
+@media (max-width: 639px) { #preguntas { --h: 2; } }

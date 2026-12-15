@@ -14,6 +14,8 @@ const seguridad = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // La página de inicio (src/app/inicio/route.ts) lee public/landing/index.html en el servidor.
+  outputFileTracingIncludes: { "/inicio": ["./public/landing/index.html"] },
   async headers() {
     return [{ source: "/:path*", headers: seguridad }];
   },

@@ -27,3 +27,6 @@ npm-debug.log*
 next-env.d.ts
 
 .vercel
+
+# Archivos de trabajo de la skill taste (perfiles de Chrome, capturas, rondas del gate)
+.taste-skill/

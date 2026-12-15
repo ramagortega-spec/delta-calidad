@@ -2,6 +2,14 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-14 (nueva página de inicio con la skill "taste")
+- **[Claude]** Pedido de Ramiro: rediseñar la página pública de inicio con la skill design-taste-frontend (tasteskill 2.5.1, instalada en `~/.claude/skills/design-taste-frontend`).
+  - `/inicio` ahora es HTML estático armado con el kit de la skill: `public/landing/index.html`, `public/landing/inicio.css` y `public/landing/assets/` (copia sin cambios del kit). Así su CSS no se mezcla con el Tailwind del panel.
+  - `src/app/inicio/route.ts` reemplaza a `page.tsx`. Sirve el HTML y completa lo que depende del entorno: la acción principal (prueba gratis de `PRUEBA_DIAS` días, "Pedí una demostración" si hay contacto, o "Sumá tu planta"), con el mismo texto en la barra, la portada y el cierre, y el enlace de contacto (`CONTACTO_*`), que no se muestra si no está configurado.
+  - Middleware: `/landing/` pasa a ser público, porque sin eso los .css y .js del kit redirigían a /login. `next.config.ts`: `outputFileTracingIncludes` para que la ruta encuentre el HTML en Vercel.
+  - Secciones: portada con el tablero del DT (un desvío de cámara de frío), carga en planta (POES, desvíos, frecuencias, sin señal), correcciones (nada se borra), carpeta verificable por QR, precio con los 3 pasos, preguntas con las descargas y cierre. Los colores y la letra son los de la marca: blanco, tinta #0f172a, verde #047857 e Instrument Sans.
+  - Chequeos de la skill: copy-lint sin FAIL ni WARN. Gate en la ronda 3: queda abierto 1 FAIL de espaciado en el celular (500 px entre Preguntas y el pie). Sin migración.
+
 ## 2026-12-14 (planillas por tipo de registro y termómetros Shelly)
 - **[Claude]** Mejoras aprobadas por Ramiro sobre la integración con planillas y los sensores:
   - `/api/planilla/[token]?tipo=` trae una sola parte: `temperaturas` (fecha ISO, hora, punto, temperatura, mínimo y máximo como números, origen y si se corrigió), `resumen` (un renglón por día y punto: registros, fuera de rango o no conformes, temp. mínima, máxima y promedio), `poes`, `recepciones`, `bpm`, `capas` y `bitacora`. Sin `tipo`, igual que antes.

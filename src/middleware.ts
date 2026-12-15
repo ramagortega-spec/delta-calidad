@@ -16,6 +16,7 @@ const PUBLIC_PREFIXES = [
   "/registro",
   "/sw.js",
   "/inicio",
+  "/landing/",
   "/terminos",
   "/privacidad",
   "/restablecer",

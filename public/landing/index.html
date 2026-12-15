@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="es-AR" data-type="software" data-radius="soft" data-ground="sand" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grapalia: registros de BPM para plantas de alimentos</title>
+<meta name="description" content="Carga por QR desde el celular, desvíos que se siguen hasta cerrarse y una carpeta verificable para el inspector. USD 45 por planta por mes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Grapalia: registros de BPM para plantas de alimentos">
+<meta property="og:description" content="Los operarios cargan con un QR y su PIN; la carpeta para el inspector se arma sola.">
+<meta property="og:image" content="/landing/share.jpg">
+<meta property="og:locale" content="es_AR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/grapalia-icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<!-- <link rel="canonical" href="https://[dominio de Grapalia]/"> : pendiente hasta tener dominio propio -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/landing/assets/system.css">
+<link rel="stylesheet" href="/landing/assets/ui/cards.css">
+<link rel="stylesheet" href="/landing/assets/motion/motion.css">
+<link rel="stylesheet" href="/landing/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/landing/assets/layout/layout.css">
+<link rel="stylesheet" href="/landing/assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #ffffff; --p-surface: #f8fafc; --p-ink: #0f172a; --p-muted: #676e7b;
+  --p-accent: #047857; --p-accent-ink: #ffffff; --p-action: #047857; --p-action-ink: #ffffff;
+  --p-inv-bg: #0f172a; --p-inv-surface: #1c2437; --p-inv-ink: #ffffff; --p-inv-muted: #9a9ea8;
+  --p-inv-accent: #047857; --p-inv-accent-ink: #ffffff; --p-inv-action: #047857; --p-inv-action-ink: #ffffff;
+  --font-display: "Instrument Sans", system-ui, sans-serif;
+  --font-text: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.028em;
+  --display-tracking-xl: -0.036em;
+  --display-stretch: 96%;
+  --ly-scale: 1.04;
+}
+</style>
+<link rel="stylesheet" href="/landing/assets/ui/base.css">
+<link rel="stylesheet" href="/landing/assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="/landing/assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="/landing/assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="/landing/assets/ui/doc/fragment.css">
+<link rel="stylesheet" href="/landing/assets/ui/files/fragment.css">
+<link rel="stylesheet" href="/landing/assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/landing/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/landing/assets/moments/moments.js">
+<link rel="modulepreload" href="/landing/assets/moments/lib.js">
+<link rel="modulepreload" href="/landing/assets/moments/word-highlight/moment.js">
+<link rel="stylesheet" href="/landing/inicio.css">
+</head>
+<body>
+<!-- type: software (SaaS de registros de calidad para plantas de alimentos)
+     deal: hero centred, nav nav-mega, close close-type, footer footer-columns, rhythm dark-band, buttons arrow,
+     mark: el logo propio de Grapalia (reemplaza a "stack"), palette: los colores de la marca (start.mjs brand:
+     blanco, tinta #0f172a, verde #047857 del logo), type instrument (Instrument Sans, la letra del logo),
+     ground sand, effect painterly-landscape en el marco del hero
+     moments: word-highlight en #correcciones -->
+
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Ir al contenido</a>
+    <a class="nav__logo" href="#top" aria-label="Grapalia, inicio">
+      <svg class="logo-grapalia" viewBox="0 0 3802 1025" aria-hidden="true"><path fill="currentColor" d="M295 1025Q189 1025 122.5 980.0Q56 935 44 858H186Q194 877 220.5 887.0Q247 897 288 897Q356 897 387.0 871.0Q418 845 418 790V679L426 681Q416 737 368.0 769.5Q320 802 249 802Q181 802 130.5 770.5Q80 739 52.0 682.0Q24 625 24 548Q24 470 53.0 412.0Q82 354 134.5 322.0Q187 290 257 290Q329 290 374.5 324.0Q420 358 428 417L421 418V300H568V788Q568 898 495.0 961.5Q422 1025 295 1025ZM301 687Q354 687 387.0 650.5Q420 614 420 546Q420 478 386.5 441.5Q353 405 299 405Q247 405 213.5 442.0Q180 479 180 547Q180 615 213.5 651.0Q247 687 301 687Z M673 810V300H820V420H823V810ZM823 544 810 423Q828 358 869.0 324.0Q910 290 971 290Q990 290 999 294V434Q994 432 985.0 431.5Q976 431 963 431Q891 431 857.0 456.5Q823 482 823 544Z M1377 810Q1371 788 1368.5 763.0Q1366 738 1366 705H1362V464Q1362 433 1341.5 415.5Q1321 398 1281 398Q1243 398 1220.5 411.0Q1198 424 1191 449H1048Q1058 380 1119.0 335.0Q1180 290 1286 290Q1396 290 1454.0 339.0Q1512 388 1512 480V705Q1512 730 1515.5 755.5Q1519 781 1527 810ZM1199 820Q1123 820 1078.0 781.5Q1033 743 1033 679Q1033 608 1086.5 564.5Q1140 521 1236 508L1385 487V574L1261 593Q1221 599 1202.0 615.0Q1183 631 1183 659Q1183 684 1201.0 697.0Q1219 710 1249 710Q1296 710 1329.0 684.5Q1362 659 1362 625L1376 705Q1354 762 1309.0 791.0Q1264 820 1199 820Z M1923 820Q1850 820 1806.0 786.0Q1762 752 1754 693L1762 692V1015H1612V300H1759V413L1750 411Q1761 355 1810.0 322.5Q1859 290 1931 290Q2000 290 2050.5 322.5Q2101 355 2128.5 414.0Q2156 473 2156 553Q2156 634 2127.0 694.0Q2098 754 2046.0 787.0Q1994 820 1923 820ZM1881 700Q1934 700 1967.0 662.0Q2000 624 2000 554Q2000 484 1966.5 447.0Q1933 410 1879 410Q1827 410 1793.5 447.5Q1760 485 1760 555Q1760 625 1793.5 662.5Q1827 700 1881 700Z M2546 810Q2540 788 2537.5 763.0Q2535 738 2535 705H2531V464Q2531 433 2510.5 415.5Q2490 398 2450 398Q2412 398 2389.5 411.0Q2367 424 2360 449H2217Q2227 380 2288.0 335.0Q2349 290 2455 290Q2565 290 2623.0 339.0Q2681 388 2681 480V705Q2681 730 2684.5 755.5Q2688 781 2696 810ZM2368 820Q2292 820 2247.0 781.5Q2202 743 2202 679Q2202 608 2255.5 564.5Q2309 521 2405 508L2554 487V574L2430 593Q2390 599 2371.0 615.0Q2352 631 2352 659Q2352 684 2370.0 697.0Q2388 710 2418 710Q2465 710 2498.0 684.5Q2531 659 2531 625L2545 705Q2523 762 2478.0 791.0Q2433 820 2368 820Z M2781 810V90H2931V810Z M3036 810V300H3186V810Z M3612 810Q3606 788 3603.5 763.0Q3601 738 3601 705H3597V464Q3597 433 3576.5 415.5Q3556 398 3516 398Q3478 398 3455.5 411.0Q3433 424 3426 449H3283Q3293 380 3354.0 335.0Q3415 290 3521 290Q3631 290 3689.0 339.0Q3747 388 3747 480V705Q3747 730 3750.5 755.5Q3754 781 3762 810ZM3434 820Q3358 820 3313.0 781.5Q3268 743 3268 679Q3268 608 3321.5 564.5Q3375 521 3471 508L3620 487V574L3496 593Q3456 599 3437.0 615.0Q3418 631 3418 659Q3418 684 3436.0 697.0Q3454 710 3484 710Q3531 710 3564.0 684.5Q3597 659 3597 625L3611 705Q3589 762 3544.0 791.0Q3499 820 3434 820Z"/><path fill="#047857" d="M2961.00 0.00 L3261.00 0.00 L3261.00 130.00 L3196.00 130.00 L3196.00 65.00 L3026.00 65.00 L3026.00 130.00 L2961.00 130.00 Z"/></svg>
+    </a>
+    <nav class="nav__links" aria-label="Principal">
+      <div class="nav__item">
+        <a class="nav__link" href="#carga">Producto <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">En planta</p>
+              <a href="#carga">Carga por QR<span>Con el celular y un PIN</span></a>
+              <a href="#carga">Desvíos<span>Se abren solos fuera de rango</span></a>
+              <a href="#carga">Sin señal<span>Sube al volver la conexión</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Para el DT</p>
+              <a href="#correcciones">Correcciones<span>El original queda a la vista</span></a>
+              <a href="#carpeta">Carpeta verificable<span>Con QR para el inspector</span></a>
+              <a href="#precio">Abono<span>Un precio por planta</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="#carga">
+              <div class="panel bg-mist">
+                <div class="stage stage--fade-br"><div class="at-corner" style="--ax:24px;--ay:24px">
+                  <div class="ui ui-notify" data-ui="notify" data-ui-still>
+                    <ul class="ui-notify__list" data-notify-list>
+                      <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 2v7"/><circle cx="8" cy="12" r="1"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Desvío abierto<time>ahora</time></span><span class="ui-note__body">Cámara de frío 1, 6,8 °C</span></span></li>
+                    </ul>
+                  </div>
+                </div></div>
+              </div>
+              <span class="t-card">Desvíos automáticos</span>
+              <span class="t-small muted">Fuera de rango, se abren solos</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#carpeta">Carpeta</a></div>
+      <div class="nav__item"><a class="nav__link" href="#precio">Precio</a></div>
+      <div class="nav__item"><a class="nav__link" href="#preguntas">Preguntas</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Ingresar</a>
+      <a class="btn btn--primary" href="/registro" data-accion>Empezá la prueba gratis</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menú">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#precio"><span>USD 45 por planta por mes</span><span class="muted">Operarios ilimitados</span></a>
+        <h1 id="hero-h">Registros de BPM para tu planta</h1>
+        <p class="hero__lead">Los operarios cargan desde el celular con un QR y su PIN. Los desvíos se siguen hasta cerrarse y la carpeta para el inspector se arma sola.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="/registro" data-accion>Empezá la prueba gratis<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#carga">Ver cómo se carga</a></div>
+      </div>
+      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#a3b0b6","accent":"#c49a6c"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="El tablero de Grapalia: la cámara de frío 1 marca 6,8 grados, fuera de rango, y Grapalia abre el desvío con su responsable">
+        <div class="ly-piece d-win" aria-hidden="true">
+          <div class="d-win__bar"><span class="d-win__dots"><i></i><i></i><i></i></span><span><b>Tablero</b> · Hoy</span><span class="sp"></span><span>Turno mañana · 14 registros</span></div>
+          <div class="d-win__body">
+            <div class="inbox">
+              <div class="q">Puntos de control</div>
+              <div class="t is-on"><i class="st st--out"></i><b>Cámara de frío 1</b><time>10:42</time><span>6,8 °C · fuera de rango</span></div>
+              <div class="t"><i class="st"></i><b>Cámara de frío 2</b><time>10:40</time><span>3,1 °C</span></div>
+              <div class="t"><i class="st"></i><b>Recepción</b><time>09:55</time><span>Harina 000 · COA aprobado</span></div>
+            </div>
+            <div class="convo">
+              <div class="d-chat" data-ly-steps="900">
+                <div class="d-msg d-msg--me">Cámara de frío 1: 6,8 °C. Rango de 0 a 4 °C.<small>Operario con PIN · 10:42</small></div>
+                <div class="d-tool" data-step>Fuera de rango: Grapalia abre el desvío</div>
+                <div class="d-msg d-msg--bot" data-step>Desvío 118 abierto. Responsable: el DT, con fecha límite el viernes. No se cierra sin la causa raíz.<small>Aviso en el tablero</small></div>
+                <div class="acts" data-step><span>Cargar la acción correctiva</span><span>Ver el desvío</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section g2" id="carga" aria-labelledby="carga-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="carga-h">Así se carga en planta. <span class="muted">Desde cualquier celular, sin usuario ni contraseña.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>POES de cada sector de la planta</h3>
+            <p>El operario escanea el cartel del sector, marca cada punto de la limpieza y firma con su PIN.</p>
+            <div class="panel" data-fx="grain-gradient" data-fx-seed="21" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"grainMotion":0,"speed":0,"calmY":0.9}'>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:400px;--ax:max(24px, 50% - 200px);--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
+                <div class="ui ui-panel ui-checks" data-ui="checklist">
+                  <div class="ui-checks__head">
+                    <div class="ui-title">Limpieza de la sala de envasado</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-checks-count>2 de 5</div>
+                  </div>
+                  <div class="ui-checks__bar"><i data-checks-bar style="--k:0.4"></i></div>
+                  <ul class="ui-checks__list">
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Mesadas y cintas</span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Cuchillas y utensilios</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Pisos y desagües</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Paredes y zócalos</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Firma con PIN</span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>Desvíos de la planta, con responsable</h3>
+            <p>Una cámara alta o un COA fuera de especificación abren el desvío solo, con responsable y fecha límite.</p>
+            <div class="panel" data-fx="grain-gradient" data-fx-seed="22" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#3f6a92"}' data-fx-params='{"grainMotion":0,"speed":0,"calmY":0.9}'>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:400px;--ax:max(24px, 50% - 200px);--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)">
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 2v7"/><circle cx="8" cy="12" r="1"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Desvío abierto<time>ahora</time></span><span class="ui-note__body">Cámara de frío 1, 6,8 °C</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Recepción rechazada<time>1 h</time></span><span class="ui-note__body">Humedad del lote sobre la especificación</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Desvío 117 cerrado<time>ayer</time></span><span class="ui-note__body">Con causa raíz</span></span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Frecuencia de cada registro</h3>
+          <p>Grapalia arma los puntos de control típicos de tu rubro. Vos decidís cada cuánto se carga cada uno.</p>
+          <div class="panel" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#cdd6c6","surface":"#dce3d6","ink":"#262d24","accent":"#6c8e63"}' data-fx-params='{"grainMotion":0,"speed":0,"calmY":0.9}'>
+            <div class="stage stage--fade-b"><div class="at-right to-edge" style="--ax:32px;--ay:56px">
+              <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                <div class="ui-head">
+                  <svg class="ui-icon ui-toggles__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>
+                  <div class="ui-title">Controles de la planta</div>
+                  <span class="ui-spacer"></span>
+                  <div class="ui-meta" data-tg-count>4 de 5 activos</div>
+                </div>
+                <ul class="ui-toggles__list">
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Temperatura de cámaras</span><span class="ui-tg__sub">Cada 4 horas</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Temperatura de cámaras"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">POES de la sala de envasado</span><span class="ui-tg__sub">Al cierre de cada turno</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="POES de la sala de envasado"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Control de plagas</span><span class="ui-tg__sub">Semanal</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Control de plagas"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Calibración de balanzas</span><span class="ui-tg__sub">Mensual</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Calibración de balanzas"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Alérgenos</span><span class="ui-tg__sub">Cuando cambia la línea</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Alérgenos"><i></i></button></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Registros guardados sin señal</h3>
+          <p>En la cámara o en el sótano el registro queda en el teléfono y sube solo cuando vuelve la conexión.</p>
+          <div class="panel" data-fx="grain-gradient" data-fx-seed="24" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"grainMotion":0,"speed":0,"calmY":0.9}'>
+            <div class="dg" data-diagram='{"layout":"sync","alt":"Los registros cargados sin señal quedan en el teléfono del operario y suben a Grapalia cuando vuelve la conexión.","left":{"label":"Teléfono","icon":"ui:smartphone","meta":"sin señal","rows":[{"label":"Temperaturas","meta":"3"},{"label":"POES","meta":"1"},{"label":"Recepción","meta":"1"}]},"link":{"label":"Sube al volver la señal","icon":"ui:refresh-cw"},"right":{"label":"Grapalia","icon":"ui:cloud","meta":"tablero","rows":[{"label":"Temperaturas","meta":"3"},{"label":"POES","meta":"1"},{"label":"Recepción","meta":"1"}]}}'></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section statement" id="correcciones" data-moment="word-highlight" aria-label="Correcciones">
+    <div class="wrap">
+      <p class="t-label">Correcciones</p>
+      <p class="mo-wh__text">En Grapalia nada se borra. Quien cargó un registro tiene 15 minutos para corregirlo con su PIN; después lo enmienda el Director Técnico, y <strong>el dato original queda a la vista</strong> con quién lo cambió y por qué.</p>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="carpeta" aria-labelledby="carpeta-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 split-text">
+          <h2 id="carpeta-h">Una carpeta de registros que el inspector verifica</h2>
+          <p class="t-lead">Cada carpeta y cada informe del DT llevan un QR. Al escanearlo se recalcula la huella de los registros y se ve si siguen como el día que se emitió.</p>
+          <ul class="split-facts">
+            <li>Ordenada según el Código Alimentario Argentino, arts. 16 y 17</li>
+            <li>En PDF o en Excel</li>
+            <li>Un enlace de solo lectura para el auditor, que vence solo</li>
+          </ul>
+          <a class="link" href="#precio">Ver qué incluye el abono</a>
+        </div>
+        <div class="frame frame--split span-6 start-7" data-visual data-fx="grain-gradient" data-fx-seed="25" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"grainMotion":0,"speed":0}'>
+          <div class="stage stage--fade-b"><div class="at-rise to-edge" style="--w:440px;--ax:max(24px, 50% - 220px);--ay:56px">
+            <div class="ui ui-doc" data-ui="doc" data-ui-still>
+              <article class="ui-doc__page">
+                <div class="ui-doc__label">Carpeta de inspección, noviembre</div>
+                <div class="ui-doc__title">3. Control de temperaturas</div>
+                <div class="ui-doc__text">Cámara de frío 1: 180 registros en el mes, <mark class="ui-doc__mark is-on">1 desvío cerrado</mark> con causa raíz y acción correctiva.</div>
+                <div class="ui-doc__text">Cámara de frío 2: 180 registros, todos dentro del rango de 0 a 4 °C.</div>
+                <div class="ui-doc__text">Freezer de producto terminado: 90 registros, todos a −18 °C o menos.</div>
+                <div class="ui-doc__text">Cada registro lleva la hora del servidor y el PIN de quien lo cargó.</div>
+              </article>
+              <aside class="ui-doc__note ui-panel is-on" aria-live="polite">
+                <div class="ui-doc__kind"><span class="ui-doc__dot"></span><span data-doc-kind>Verificada</span></div>
+                <div class="ui-doc__msg" data-doc-msg>Los registros están intactos.</div>
+                <div class="ui-doc__where" data-doc-where>Huella SHA-256 recalculada al abrir el QR</div>
+              </aside>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section pricing bg-paper" id="precio" aria-labelledby="precio-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 split-text">
+          <h2 id="precio-h">Un precio por planta. <span class="muted">Sin contar operarios.</span></h2>
+          <p class="t-lead">La configuración es a distancia y está incluida: no hay costo de instalación ni visitas a planta.</p>
+          <ol class="rows pasos">
+            <li><span class="rows__name">1. Creás la planta</span><p>Elegís el rubro y Grapalia arma los puntos de control. Después los ajustás.</p></li>
+            <li><span class="rows__name">2. Pegás los carteles QR</span><p>Uno por equipo o sector, y un PIN para cada operario.</p></li>
+            <li><span class="rows__name">3. La planta carga</span><p>Vos ves el tablero, lo que falta y los desvíos abiertos.</p></li>
+          </ol>
+        </div>
+        <article class="card card--plan span-6 start-7 m-nolift">
+          <h3>Plan por planta</h3>
+          <p class="plan__price"><span class="t-stat">USD 45</span> <span class="muted">por mes</span></p>
+          <p>Se cobra en pesos con Mercado Pago.</p>
+          <ul class="plan__list">
+            <li>Operarios ilimitados</li>
+            <li>Todos los registros de BPM y POES</li>
+            <li>La carpeta de inspección y el informe del DT</li>
+            <li>Usuarios para el dueño y el DT</li>
+            <li>Descarga de todos tus datos cuando quieras</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section faq-section" id="preguntas" aria-labelledby="preguntas-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 split-text">
+          <h2 id="preguntas-h">Preguntas sobre los registros de BPM</h2>
+          <p class="t-lead">Lo que más nos preguntan los Directores Técnicos antes de empezar.</p>
+          <a class="link" href="mailto:hola@grapalia.example" data-contacto>Escribinos tu caso</a>
+          <div class="panel bg-mist faq__panel">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:420px;--ax:24px;--ay:32px">
+              <div class="ui ui-files" data-ui="files" data-reading="Preparando {n} de {total}">
+                <div class="ui-files__status"><span class="ui-dot"></span><span data-files-status>4 archivos listos</span></div>
+                <ul class="ui-files__grid">
+                  <li class="ui-file is-done"><span class="ui-file__icon"><svg class="ui-file__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.25 2.75h8L18.75 7.25v14H6.25z"/><path d="M14 2.75v4.75h4.75M9 12.5h6.5M9 15.5h6.5M9 18.5h4"/></svg></span><span class="ui-file__name">Carpeta de inspección</span><span class="ui-file__kind">PDF</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li><li class="ui-file is-done"><span class="ui-file__icon"><svg class="ui-file__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.25 2.75h8L18.75 7.25v14H6.25z"/><path d="M14 2.75v4.75h4.75M9 12.5h6.5M9 15.5h6.5M9 18.5h4"/></svg></span><span class="ui-file__name">Registros de temperatura</span><span class="ui-file__kind">Excel</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li><li class="ui-file is-done"><span class="ui-file__icon"><svg class="ui-file__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.25 2.75h8L18.75 7.25v14H6.25z"/><path d="M14 2.75v4.75h4.75M9 12.5h6.5M9 15.5h6.5M9 18.5h4"/></svg></span><span class="ui-file__name">Informe del DT</span><span class="ui-file__kind">PDF</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li><li class="ui-file is-done"><span class="ui-file__icon"><svg class="ui-file__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.25 2.75h8L18.75 7.25v14H6.25z"/><path d="M14 2.75v4.75h4.75M9 12.5h6.5M9 15.5h6.5M9 18.5h4"/></svg></span><span class="ui-file__name">Datos de la planta</span><span class="ui-file__kind">ZIP</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>¿Los operarios necesitan una aplicación para cargar registros?</h3><p>No. Escanean el QR con la cámara del celular y firman con su PIN, desde cualquier teléfono con navegador.</p></div>
+          <div class="faq__item"><h3>¿Qué ve el inspector en la carpeta de registros?</h3><p>La carpeta ordenada por requisito legal, en PDF o Excel, con un QR que muestra si los registros siguen intactos.</p></div>
+          <div class="faq__item"><h3>¿Sirve si soy DT de varias plantas?</h3><p>Sí. Con un solo usuario cambiás de planta desde la barra superior y ves los pendientes de todas.</p></div>
+          <div class="faq__item"><h3>¿Reemplaza a los procedimientos impresos de la planta?</h3><p>No. Los procedimientos pueden seguir en papel en la planta; Grapalia ordena los registros que se generan alrededor de ellos.</p></div>
+          <div class="faq__item"><h3>¿Mis datos quedan atados a Grapalia?</h3><p>No. Desde Ajustes descargás todos los datos de tu planta cuando quieras.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Dejá el papel antes de la próxima inspección</h2>
+        <p data-accion-linea>30 días gratis y sin tarjeta. Tu planta queda lista en minutos.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="/registro" data-accion>Empezá la prueba gratis<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top"><img src="/grapalia-palabra.svg" alt="Grapalia" class="logo-grapalia" width="110" height="30"></a>
+          <p class="footer__lede">Registros de calidad para plantas de alimentos.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Producto</h3><ul><li><a href="#carga">Carga en planta</a></li><li><a href="#correcciones">Correcciones</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Carpeta</h3><ul><li><a href="#carpeta">Verificación por QR</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Precio</h3><ul><li><a href="#precio">Abono por planta</a></li><li><a href="#preguntas">Preguntas</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Cuenta</h3><ul><li><a href="/login">Ingresar</a></li><li><a href="/restablecer">Recuperar la clave</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Grapalia &nbsp; <a href="/privacidad">Privacidad</a> &nbsp; <a href="/terminos">Términos</a></span>
+        <div class="socials"></div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="/landing/assets/system.js"></script>
+<script type="module" src="/landing/assets/motion/motion.js"></script>
+<script type="module" src="/landing/assets/layout/layout.js"></script>
+<script type="module" src="/landing/assets/diagrams/mount.js"></script>
+</body>
+</html>
