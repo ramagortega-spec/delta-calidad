@@ -2,6 +2,12 @@
 
 Registro cronológico de cambios técnicos en `R:\Proyectos\Delta`.
 
+## 2026-12-17 (página de inicio: quién está detrás y tres preguntas)
+- **[Claude]** Pedido de Ramiro: que la página de inicio de la app sea la web de Grapalia y sume lo que tenía la web local.
+  - `public/landing/index.html`: sección "Quién está detrás de Grapalia" (`#quien`, antes de Preguntas) con formación y experiencia de Ramiro, sin foto ni LinkedIn por ahora. Enlace en el pie.
+  - Preguntas: la de procedimientos impresos suma la versión de los POE y el QR de vigencia; nuevas "¿Y si un puesto sigue con planillas en papel?" (foto archivada con PIN) y "¿Hace falta pagar inteligencia artificial?" (opcional, con la clave de la planta).
+  - Solo usa clases que ya tiene el kit. Sin migración.
+
 ## 2026-12-14 (sistema visual de la skill "taste" en el panel)
 - **[Claude]** Pedido de Ramiro: llevar al panel el sistema visual de la nueva página de inicio, sin cambiar funciones ni datos.
   - `src/app/layout.tsx`: Instrument Sans pasa a fuente variable (peso y ancho), y DM Mono se usa en `font-mono` (PIN, lotes, códigos, hashes).
